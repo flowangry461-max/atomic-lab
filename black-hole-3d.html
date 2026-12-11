@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Hole · 3D Light Bending</title>
+<style>
+  :root{
+    --bg:#0b0b0b;
+    --line:#2a2a2a;
+    --muted:#9a9a9a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    background:var(--bg);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+    font-size:15px;overflow:hidden;
+  }
+  #scene{position:fixed;inset:0;display:block;width:100%;height:100%;
+    touch-action:none;cursor:grab;background:#0b0b0b}
+  #scene:active{cursor:grabbing}
+
+  .hud{position:fixed;top:0;left:0;padding:16px 18px;z-index:5;pointer-events:none}
+  .hud a{
+    pointer-events:auto;color:#fff;text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:#111;padding:6px 12px;display:inline-block;
+  }
+  .hud a:hover{background:#1c1c1c}
+  .hud h1{margin:14px 0 0;font-size:18px;font-weight:600}
+  .hud p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+
+  .hint{
+    position:fixed;right:16px;top:16px;z-index:5;font-size:11.5px;color:var(--muted);
+    pointer-events:none;
+  }
+  .cam-btn{
+    position:fixed;right:16px;top:38px;z-index:6;
+    background:#161616;border:1px solid var(--line);color:#fff;
+    font:inherit;font-size:12px;padding:6px 10px;cursor:pointer;border-radius:0;
+  }
+  .cam-btn:hover{background:#222}
+
+  .pad{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:7;
+    display:none;grid-template-columns:repeat(3,38px);grid-auto-rows:38px;gap:4px}
+  .pad.on{display:grid}
+  .pad button{background:#161616;border:1px solid var(--line);color:#fff;font:inherit;
+    font-size:14px;cursor:pointer;border-radius:0;touch-action:none}
+  .pad button:nth-child(1){grid-column:2;grid-row:1}
+  .pad button:nth-child(2){grid-column:1;grid-row:2}
+  .pad button:nth-child(3){grid-column:2;grid-row:2}
+  .pad button:nth-child(4){grid-column:3;grid-row:2}
+  .pad button:nth-child(5){grid-column:1;grid-row:3}
+  .pad button:nth-child(6){grid-column:3;grid-row:3}
+
+  @media (max-width:720px){
+    .pad{top:44%;grid-template-columns:repeat(3,34px);grid-auto-rows:34px}
+  }
+
+  .controls{
+    position:fixed;left:0;right:0;bottom:0;z-index:5;
+    background:#0f0f0f;border-top:1px solid var(--line);
+    padding:12px 18px 14px;
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 26px;
+  }
+  .controls .fld{display:block;font-size:12px;color:var(--muted)}
+  .controls .fld b{float:right;color:#fff;font-weight:500}
+  .controls input[type=range]{width:100%;margin:6px 0 0;accent-color:#fff;display:block}
+
+  @media (max-width:720px){
+    .controls{grid-template-columns:1fr;gap:7px}
+    .hint{display:none}
+    .hud h1{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="hud">
+  <a href="bohr-periodic-table.html">← Periodic table</a>
+  <h1>Black hole · 3D light bending</h1>
+  <p>White light rays bend around a pitch-black hole. Drag to orbit, scroll to zoom.</p>
+</div>
+<div class="hint" id="hint">Drag to rotate · scroll to zoom</div>
+<button id="cam-toggle" class="cam-btn" type="button">Free camera</button>
+<div class="pad" id="pad">
+  <button type="button" data-k="w" aria-label="Forward">▲</button>
+  <button type="button" data-k="a" aria-label="Left">◀</button>
+  <button type="button" data-k="s" aria-label="Back">▼</button>
+  <button type="button" data-k="d" aria-label="Right">▶</button>
+  <button type="button" data-k="q" aria-label="Down">Q</button>
+  <button type="button" data-k="e" aria-label="Up">E</button>
+</div>
+
+<div class="controls">
+  <label class="fld">Mass <b id="mass-v">1.00×</b>
+    <input id="mass" type="range" min="0.2" max="3" step="0.05" value="1" aria-label="Black hole mass">
+  </label>
+  <label class="fld">Horizon radius <b id="size-v">34 px</b>
+    <input id="size" type="range" min="18" max="64" step="1" value="34" aria-label="Horizon radius">
+  </label>
+  <label class="fld">Light speed <b id="speed-v">1.00×</b>
+    <input id="speed" type="range" min="0.4" max="3" step="0.05" value="1" aria-label="Light speed">
+  </label>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var canvas = document.getElementById("scene");
+  var ctx = canvas.getContext("2d");
+  var massEl = document.getElementById("mass");
+  var sizeEl = document.getElementById("size");
+  var speedEl = document.getElementById("speed");
+  var massV = document.getElementById("mass-v");
+  var sizeV = document.getElementById("size-v");
+  var speedV = document.getElementById("speed-v");
+
+  var P = { mass: 1, size: 34, speed: 1 };
+  var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  var W = 0, H = 0;
+
+  var FOV = 40 * Math.PI / 180;
+  var EXT = 15.5;
+  var GRIDSTEP = 1.7;
+  var SAMPLES = 34;
+  var WORLD_R = 18;
+  var C_REF = 8;
+  var N = 55;
+
+  var state = {
+    yaw: 0.55, pitch: -0.62, zoom: 1,
+    auto: true, dragging: false, lastInput: 0,
+    free: false,
+    cam: { pos: [0, 0, 0], yaw: 0, pitch: 0 },
+    keys: {}
+  };
+
+  var photons = [];
+  var raf = 0, lastT = 0;
+
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function rnd(a, b){ return a + Math.random() * (b - a); }
+  function unit(){
+    var x = rnd(-1, 1), y = rnd(-1, 1), z = rnd(-1, 1);
+    var l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  }
+
+  function readParams(){
+    P.mass = parseFloat(massEl.value);
+    P.size = parseFloat(sizeEl.value);
+    P.speed = parseFloat(speedEl.value);
+    massV.textContent = P.mass.toFixed(2) + "×";
+    sizeV.textContent = P.size.toFixed(0) + " px";
+    speedV.textContent = P.speed.toFixed(2) + "×";
+  }
+
+  function geo(){
+    var baseR = 0.09 * P.size;
+    var discR = baseR * Math.pow(P.mass, 0.7);
+    var rs = discR;
+    var A = 8 * P.mass * (discR / 3);
+    var B = 2.4 * P.mass;
+    var H0 = 15 * P.mass * (discR / 3);
+    var c = 2.5;
+    return {
+      baseR: baseR, rs: rs, discR: discR,
+      A: A, B: B, H0: H0, c: c,
+      z0: -H0 / (discR + c)
+    };
+  }
+
+  function project(v, p){
+    var cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
+    var x1 = p[0] * cy - p[1] * sy;
+    var y1 = p[0] * sy + p[1] * cy;
+    var z1 = p[2];
+    var cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+    var y2 = y1 * cp - z1 * sp;
+    var z2 = y1 * sp + z1 * cp;
+    var depth = v.D - z2;
+    if(depth <= 0.2) return null;
+    var f = v.focal / depth;
+    return { x: v.cx + x1 * f, y: v.cy - y2 * f, d: depth };
+  }
+
+  function makeProj(v){
+    if(!state.free) return function(p){ return project(v, p); };
+    var cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+    var cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+    var fx = sy*cp, fy = sp, fz = -cy*cp;
+    var rx = cy, ry = 0, rz = sy;
+    var ux = ry*fz - rz*fy, uy = rz*fx - rx*fz, uz = rx*fy - ry*fx;
+    return function(p){
+      var qx = p[0]-state.cam.pos[0], qy = p[1]-state.cam.pos[1], qz = p[2]-state.cam.pos[2];
+      var depth = qx*fx + qy*fy + qz*fz;
+      if(depth <= 0.2) return null;
+      var xc = qx*rx + qy*ry + qz*rz;
+      var yc = qx*ux + qy*uy + qz*uz;
+      return { x: v.cx + v.focal*xc/depth, y: v.cy - v.focal*yc/depth, d: depth };
+    };
+  }
+
+  function makeView(){
+    var minD = Math.min(W, H);
+    var focal = (minD / 2) / Math.tan(FOV / 2);
+    var baseD = WORLD_R * focal / (0.42 * minD);
+    return {
+      focal: focal, D: baseD / state.zoom,
+      cx: W / 2, cy: H / 2,
+      yaw: state.yaw, pitch: state.pitch
+    };
+  }
+
+  function gridPoint(u, v, G){
+    var r = Math.hypot(u, v);
+    if(r < 0.001) r = 0.001;
+    var nr = r - G.A / (r + G.c);
+    var minR = 0.35 * G.discR;
+    if(nr < minR) nr = minR;
+    var th = Math.atan2(v, u) + G.B / (r + G.c);
+    return [Math.cos(th) * nr, Math.sin(th) * nr, -G.H0 / (r + G.c)];
+  }
+
+  function makePhoton(p){
+    var G = geo();
+    var dir = unit();
+    var Rsp = 24;
+
+    var e1 = dir;
+    var sx = e1[0] * Rsp, sy = e1[1] * Rsp, sz = e1[2] * Rsp;
+
+    var t = unit();
+    var dot = t[0] * e1[0] + t[1] * e1[1] + t[2] * e1[2];
+    t = [t[0] - e1[0] * dot, t[1] - e1[1] * dot, t[2] - e1[2] * dot];
+    var tl = Math.hypot(t[0], t[1], t[2]) || 1;
+    t = [t[0] / tl, t[1] / tl, t[2] / tl];
+
+    var b = G.discR * rnd(1.9, 3.8);
+    var tx = t[0] * b, ty = t[1] * b, tz = t[2] * b;
+
+    var dx = tx - sx, dy = ty - sy, dz = tz - sz;
+    var dl = Math.hypot(dx, dy, dz) || 1;
+    var vx = dx / dl, vy = dy / dl, vz = dz / dl;
+
+    var vr = vx * e1[0] + vy * e1[1] + vz * e1[2];
+    var wx = vx - vr * e1[0], wy = vy - vr * e1[1], wz = vz - vr * e1[2];
+    var vt = Math.hypot(wx, wy, wz);
+    if(vt < 1e-6) vt = 1e-6;
+
+    p.e1 = e1;
+    p.e2 = [wx / vt, wy / vt, wz / vt];
+    p.u = 1 / Rsp;
+    p.w = -vr / (Rsp * vt);
+    p.phi = 0;
+    p.x = sx; p.y = sy; p.z = sz;
+    p.trail = [sx, sy, sz];
+    p.dying = false;
+    p.fade = 1;
+  }
+
+  function initPhotons(){
+    photons = [];
+    for(var i = 0; i < N; i++){
+      var p = {};
+      makePhoton(p);
+      photons.push(p);
+    }
+  }
+
+  function step(dt){
+    var C = C_REF * P.speed;
+    var G = geo();
+    var rs = G.rs;
+    var discR = G.discR;
+
+    for(var i = 0; i < photons.length; i++){
+      var p = photons[i];
+
+      if(p.dying){
+        p.fade -= dt / 0.7;
+        if(p.fade <= 0) makePhoton(p);
+        continue;
+      }
+
+      var rNow = 1 / p.u;
+      if(!isFinite(rNow) || rNow > 28 || rNow < 0){ makePhoton(p); continue; }
+
+      var dphi = (C * dt) / Math.max(rNow, rs, discR * 0.6);
+      if(!isFinite(dphi) || dphi <= 0) dphi = 0.001;
+      if(dphi > 0.3) dphi = 0.3;
+      var nsub = Math.max(1, Math.ceil(dphi / 0.05));
+      var h = dphi / nsub;
+
+      for(var s = 0; s < nsub; s++){
+        var u = p.u, w = p.w;
+        var a1 = w, b1 = -u + 1.5 * rs * u * u;
+        var u2 = u + 0.5 * h * a1, w2 = w + 0.5 * h * b1;
+        var a2 = w2, b2 = -u2 + 1.5 * rs * u2 * u2;
+        var u3 = u + 0.5 * h * a2, w3 = w + 0.5 * h * b2;
+        var a3 = w3, b3 = -u3 + 1.5 * rs * u3 * u3;
+        var u4 = u + h * a3, w4 = w + h * b3;
+        var a4 = w4, b4 = -u4 + 1.5 * rs * u4 * u4;
+
+        p.u += (h / 6) * (a1 + 2 * a2 + 2 * a3 + a4);
+        p.w += (h / 6) * (b1 + 2 * b2 + 2 * b3 + b4);
+        if(!isFinite(p.u) || p.u <= 0.0005) p.u = 0.0005;
+        if(!isFinite(p.w)) p.w = 0;
+        if(p.u > 1 / (discR * 0.8)) break;
+      }
+
+      p.phi += dphi;
+      var rr = 1 / p.u;
+      var cp = Math.cos(p.phi), sp = Math.sin(p.phi);
+      p.x = rr * (cp * p.e1[0] + sp * p.e2[0]);
+      p.y = rr * (cp * p.e1[1] + sp * p.e2[1]);
+      p.z = rr * (cp * p.e1[2] + sp * p.e2[2]);
+      p.trail.push(p.x, p.y, p.z);
+      if(p.trail.length > 3 * 220){
+        p.trail.splice(0, p.trail.length - 3 * 220);
+      }
+
+      if(rr < discR){
+        p.dying = true;
+        p.fade = 1;
+      } else if(rr > 28){
+        makePhoton(p);
+      }
+    }
+  }
+
+  function collectLine(fn, t0, t1, proj, depthH, far, near){
+    var run = [], sum = 0, bucket = null;
+
+    function flush(){
+      if(run.length >= 4){
+        (bucket === 0 ? far : near).push({ pts: run, n: sum });
+      }
+      run = []; sum = 0;
+    }
+
+    for(var i = 0; i <= SAMPLES; i++){
+      var t = t0 + (t1 - t0) * i / SAMPLES;
+      var q = proj(fn(t));
+      if(!q){ flush(); bucket = null; continue; }
+      var bk = q.d > depthH ? 0 : 1;
+      if(bucket === null) bucket = bk;
+      else if(bk !== bucket){ flush(); bucket = bk; }
+      run.push(q.x, q.y);
+      sum += q.d;
+    }
+    flush();
+  }
+
+  function drawRuns(runs, alpha){
+    if(!runs.length) return;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(168,178,198," + alpha + ")";
+    for(var i = 0; i < runs.length; i++){
+      var pts = runs[i].pts;
+      if(pts.length < 4) continue;
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      for(var j = 2; j < pts.length; j += 2) ctx.lineTo(pts[j], pts[j + 1]);
+      ctx.stroke();
+    }
+  }
+
+  function renderGrid(v, G, hp, rs, depthH, proj){
+    var far = [], near = [];
+    var k;
+    for(k = -EXT; k <= EXT + 1e-6; k += GRIDSTEP){
+      (function(kk){
+        collectLine(function(t){ return gridPoint(kk, t, G); }, -EXT, EXT, proj, depthH, far, near);
+      })(k);
+    }
+    for(k = -EXT; k <= EXT + 1e-6; k += GRIDSTEP){
+      (function(kk){
+        collectLine(function(t){ return gridPoint(t, kk, G); }, -EXT, EXT, proj, depthH, far, near);
+      })(k);
+    }
+
+    drawRuns(far, 0.12);
+    drawRuns(near, 0.30);
+  }
+
+  function renderTrails(v, hp, rs, proj){
+    var depthH = hp ? hp.d : 1e9;
+    var rs2 = rs * rs;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    for(var pi = 0; pi < photons.length; pi++){
+      var ph = photons[pi];
+      var tr = ph.trail;
+      var n = tr.length / 3;
+      if(n < 4) continue;
+      var fade = ph.dying ? Math.max(0, ph.fade) : 1;
+
+      var projPts = new Array(n);
+      for(var i = 0; i < n; i++){
+        var q = proj([tr[i * 3], tr[i * 3 + 1], tr[i * 3 + 2]]);
+        if(!q){ projPts[i] = null; continue; }
+        if(hp){
+          var dx = q.x - hp.x, dy = q.y - hp.y;
+          if(dx * dx + dy * dy < rs2 && q.d > depthH){ projPts[i] = null; continue; }
+        }
+        projPts[i] = q;
+      }
+
+      var chunks = 8;
+      for(var ci = 0; ci < chunks; ci++){
+        var a0 = Math.floor(n * ci / chunks);
+        var a1 = Math.min(n - 1, Math.floor(n * (ci + 1) / chunks));
+        if(a1 - a0 < 2) continue;
+        var u = ((a0 + a1) * 0.5) / n;
+        var alpha = 0.9 * Math.pow(clamp(u / 0.35, 0, 1), 0.8) * fade;
+        if(alpha < 0.02) continue;
+
+        ctx.strokeStyle = "rgba(255,255,255," + alpha.toFixed(3) + ")";
+        ctx.beginPath();
+        var drawing = false;
+        for(var j = a0; j <= a1; j++){
+          var pt = projPts[j];
+          if(!pt){ drawing = false; continue; }
+          if(!drawing){ ctx.moveTo(pt.x, pt.y); drawing = true; }
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+
+  function render(){
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#0b0b0b";
+    ctx.fillRect(0, 0, W, H);
+
+    var v = makeView();
+    var proj = makeProj(v);
+    var G = geo();
+    var hole = [0, 0, G.z0];
+    var hp = proj(hole);
+    var rs = hp ? v.focal * G.discR / hp.d : 0;
+    var depthH = hp ? hp.d : 1e9;
+
+    renderGrid(v, G, hp, rs, depthH, proj);
+    renderTrails(v, hp, rs, proj);
+
+    if(hp){
+      ctx.fillStyle = "#000000";
+      ctx.beginPath();
+      ctx.arc(hp.x, hp.y, rs, 0, 6.2832);
+      ctx.fill();
+    }
+  }
+
+  function moveCamera(dt){
+    var k = state.keys;
+    var spd = (k["shift"] ? 22 : 7) * dt;
+    var cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+    var cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+    var fx = sy*cp, fy = sp, fz = -cy*cp;
+    var rx = cy, ry = 0, rz = sy;
+    var ux = ry*fz - rz*fy, uy = rz*fx - rx*fz, uz = rx*fy - ry*fx;
+    var p = state.cam.pos;
+    if(k["w"]){ p[0]+=fx*spd; p[1]+=fy*spd; p[2]+=fz*spd; }
+    if(k["s"]){ p[0]-=fx*spd; p[1]-=fy*spd; p[2]-=fz*spd; }
+    if(k["d"]){ p[0]+=rx*spd; p[1]+=ry*spd; p[2]+=rz*spd; }
+    if(k["a"]){ p[0]-=rx*spd; p[1]-=ry*spd; p[2]-=rz*spd; }
+    if(k["e"]){ p[0]+=ux*spd; p[1]+=uy*spd; p[2]+=uz*spd; }
+    if(k["q"]){ p[0]-=ux*spd; p[1]-=uy*spd; p[2]-=uz*spd; }
+    var r = Math.hypot(p[0], p[1], p[2]);
+    if(r > 160){ p[0]*=160/r; p[1]*=160/r; p[2]*=160/r; }
+  }
+
+  function resetFree(){
+    var v = makeView();
+    state.cam.pos = [0, 0, v.D];
+    state.cam.yaw = 0;
+    state.cam.pitch = 0;
+  }
+
+  function toggleFreeCam(){
+    state.free = !state.free;
+    var btn = document.getElementById("cam-toggle");
+    var hint = document.getElementById("hint");
+    btn.textContent = state.free ? "Orbit camera" : "Free camera";
+    document.getElementById("pad").classList.toggle("on", state.free);
+    if(state.free){
+      resetFree();
+      state.auto = false;
+      hint.textContent = "WASD move · Q/E down/up · drag look · Shift boost · R reset";
+    } else {
+      state.auto = true;
+      state.lastInput = Date.now();
+      hint.textContent = "Drag to rotate · scroll to zoom";
+    }
+  }
+
+  function loop(ts){
+    var dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
+    lastT = ts;
+
+    if(state.free){
+      moveCamera(dt);
+    } else if(state.auto && !state.dragging){
+      state.yaw += dt * 0.22;
+    } else if(!state.dragging && Date.now() - state.lastInput > 3000){
+      state.auto = true;
+    }
+
+    step(dt);
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function resize(){
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  var drag = { on: false, x: 0, y: 0 };
+  canvas.addEventListener("pointerdown", function(ev){
+    drag.on = true; drag.x = ev.clientX; drag.y = ev.clientY;
+    state.dragging = true; state.auto = false; state.lastInput = Date.now();
+    if(canvas.setPointerCapture){ try{ canvas.setPointerCapture(ev.pointerId); }catch(e){} }
+  });
+  canvas.addEventListener("pointermove", function(ev){
+    if(!drag.on) return;
+    var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    if(state.free){
+      state.cam.yaw += dx * 0.005;
+      state.cam.pitch = clamp(state.cam.pitch - dy * 0.005, -1.45, 1.45);
+    } else {
+      state.yaw += dx * 0.007;
+      state.pitch = clamp(state.pitch + dy * 0.007, -1.45, 1.45);
+    }
+    state.lastInput = Date.now();
+  });
+  function endDrag(){ drag.on = false; state.dragging = false; state.lastInput = Date.now(); }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", function(){ if(drag.on) endDrag(); });
+
+  canvas.addEventListener("wheel", function(ev){
+    ev.preventDefault();
+    if(state.free){
+      var cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+      var cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+      var stepZ = -ev.deltaY * 0.02;
+      state.cam.pos[0] += sy*cp*stepZ;
+      state.cam.pos[1] += sp*stepZ;
+      state.cam.pos[2] += -cy*cp*stepZ;
+    } else {
+      state.zoom = clamp(state.zoom * Math.exp(-ev.deltaY * 0.0012), 0.55, 3.2);
+    }
+    state.lastInput = Date.now();
+  }, { passive: false });
+
+  document.getElementById("cam-toggle").addEventListener("click", toggleFreeCam);
+
+  var pad = document.getElementById("pad");
+  var padButtons = pad.querySelectorAll("button");
+  for(var pi = 0; pi < padButtons.length; pi++){
+    (function(b){
+      function on(e){ e.preventDefault(); state.keys[b.getAttribute("data-k")] = true; }
+      function off(){ state.keys[b.getAttribute("data-k")] = false; }
+      b.addEventListener("pointerdown", on);
+      b.addEventListener("pointerup", off);
+      b.addEventListener("pointerleave", off);
+      b.addEventListener("pointercancel", off);
+    })(padButtons[pi]);
+  }
+
+  window.addEventListener("keydown", function(ev){
+    var k = ev.key.toLowerCase();
+    if(k === "f"){ toggleFreeCam(); return; }
+    if(!state.free) return;
+    if(k === "r"){ resetFree(); return; }
+    if(k === "w" || k === "a" || k === "s" || k === "d" || k === "q" || k === "e"){
+      ev.preventDefault();
+      state.keys[k] = true;
+    }
+    if(k === "shift") state.keys.shift = true;
+  });
+  window.addEventListener("keyup", function(ev){
+    state.keys[ev.key.toLowerCase()] = false;
+  });
+
+  window.addEventListener("resize", function(){ resize(); });
+
+  massEl.addEventListener("input", readParams);
+  sizeEl.addEventListener("input", readParams);
+  speedEl.addEventListener("input", readParams);
+
+  readParams();
+  resize();
+  initPhotons();
+  for(var w = 0; w < 90; w++) step(1 / 60);
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neurochemistry · Molecule Effects</title>
+<style>
+  :root{
+    --bg:#0b0b0b;
+    --panel:#111111;
+    --line:#2a2a2a;
+    --muted:#9a9a9a;
+    --accent:#d9a441;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+    font-size:14px;min-height:100vh;
+  }
+  .hud{padding:14px 16px}
+  .hud a{
+    color:#fff;text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:#111;padding:6px 12px;display:inline-block;
+  }
+  .hud a:hover{background:#1c1c1c}
+  .hud h1{margin:12px 0 0;font-size:20px;font-weight:600}
+  .hud p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+
+  .grid{
+    display:grid;
+    grid-template-columns:270px minmax(280px, 1fr) 340px;
+    gap:14px;padding:14px 16px 28px;
+    align-items:stretch;
+  }
+  .card{background:var(--panel);border:1px solid var(--line)}
+
+  .left{padding:10px;display:flex;flex-direction:column;gap:8px;height:calc(100vh - 120px);min-height:420px}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tabs button{
+    background:#161616;border:1px solid var(--line);color:#fff;font:inherit;
+    font-size:12.5px;padding:7px 6px;cursor:pointer;border-radius:0
+  }
+  .tabs button.on{border-color:var(--accent);background:#221d12}
+  .pane{overflow:auto;flex:1;min-height:0}
+  .pane[hidden]{display:none}
+
+  .list{display:grid;gap:4px}
+  .list button{
+    text-align:left;background:#161616;border:1px solid var(--line);color:#fff;
+    font:inherit;font-size:12.5px;padding:6px 9px;cursor:pointer;border-radius:0;
+  }
+  .list button:hover{background:#222}
+  .list button.on{border-color:var(--accent);background:#221d12}
+  .list .sub{display:block;font-size:10.5px;color:var(--muted);margin-top:1px}
+
+  .build{display:grid;gap:7px}
+  .build label{font-size:12px;color:var(--muted);display:block}
+  .build select,.build input{
+    width:100%;margin-top:4px;background:#161616;color:#fff;border:1px solid var(--line);
+    font:inherit;font-size:13px;padding:7px 8px;border-radius:0
+  }
+  .build .row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .build button{
+    width:100%;background:#161616;color:#fff;border:1px solid var(--line);
+    font:inherit;font-size:12.5px;padding:7px 8px;cursor:pointer;border-radius:0
+  }
+  .build button:hover{background:#222}
+  .build button.primary{border-color:var(--accent);background:#221d12}
+  .composition{font-size:13px;color:#e6e6e6;min-height:20px;line-height:1.4;word-break:break-word}
+  .composition .muted{color:var(--muted);font-size:11.5px}
+  .build .note{font-size:11px;color:var(--muted);line-height:1.45}
+
+  .molbox{display:flex;flex-direction:column;min-height:420px;position:relative}
+  #mol{display:block;width:100%;flex:1;min-height:360px;touch-action:none;cursor:grab}
+  #mol:active{cursor:grabbing}
+  .molcap{
+    padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);
+    display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap
+  }
+  .molcap b{color:#fff;font-weight:500}
+
+  .fx{padding:14px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 120px);overflow:auto}
+  .fx .name{font-size:20px;font-weight:600}
+  .fx .type{font-size:12px;color:var(--muted)}
+  .fx .summary{font-size:13px;line-height:1.5;color:#e8e8e8}
+  .fx .note{font-size:11.5px;color:var(--muted);line-height:1.45}
+  .fx .rule{height:1px;background:var(--line)}
+  .fx .item{display:grid;grid-template-columns:100px 1fr;gap:10px;font-size:12.5px;line-height:1.45}
+  .fx .item .reg{color:var(--accent)}
+  .fx .item .txt{color:#dcdcdc}
+  .fx .empty{color:var(--muted);font-size:13px}
+
+  @media (max-width:980px){
+    .grid{grid-template-columns:1fr}
+    .left{height:340px;min-height:0}
+    .molbox{min-height:340px}
+    #mol{min-height:300px}
+    .fx{max-height:none}
+  }
+  @media (max-width:640px){
+    .grid{padding:10px}
+    .hud h1{font-size:18px}
+  }
+</style>
+</head>
+<body>
+
+<div class="hud">
+  <a href="bohr-periodic-table.html">← Periodic table</a>
+  <h1>Neurochemistry · molecule effects</h1>
+  <p>Choose a chemical, or build any molecule and change its arrangement to see how the body would react.</p>
+</div>
+
+<div class="grid">
+  <aside class="card left">
+    <div class="tabs">
+      <button id="tab-chem" class="on" type="button">Chemicals</button>
+      <button id="tab-build" type="button">Build molecule</button>
+    </div>
+
+    <div class="pane" id="pane-chem">
+      <div class="list" id="list"></div>
+    </div>
+
+    <div class="pane" id="pane-build" hidden>
+      <div class="build">
+        <label>Element
+          <select id="element" aria-label="Element"></select>
+        </label>
+        <div class="row">
+          <label>Atoms
+            <input id="count" type="number" min="1" max="99" step="1" value="1" aria-label="Atom count">
+          </label>
+          <div style="display:flex;align-items:flex-end">
+            <button id="add" type="button">Add</button>
+          </div>
+        </div>
+        <label>Arrangement
+          <select id="arrangement" aria-label="Arrangement">
+            <option value="cluster">Cluster</option>
+            <option value="linear">Linear chain</option>
+            <option value="bent">Bent</option>
+            <option value="trigonal">Trigonal</option>
+            <option value="tetra">Tetrahedral</option>
+            <option value="ring">Ring</option>
+          </select>
+        </label>
+        <div class="composition" id="composition">—</div>
+        <div class="row">
+          <button id="analyze" class="primary" type="button">Analyze</button>
+          <button id="clear" type="button">Clear</button>
+        </div>
+        <div class="note">Any combination is evaluated locally from element and bonding rules. The arrangement changes how it behaves in the body.</div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="card molbox">
+    <canvas id="mol"></canvas>
+    <div class="molcap"><span id="mol-formula">—</span><span id="mol-shape">—</span><span id="mol-count">0 atoms</span></div>
+  </section>
+
+  <section class="card fx" id="fx">
+    <div class="name">Choose a chemical</div>
+    <div class="type">—</div>
+    <div class="rule"></div>
+    <div class="empty">Select one from the list, or build a molecule to see its effects.</div>
+  </section>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SYMBOLS = ["H","He","Li","Be","B","C","N","O","F","Ne","Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca","Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr","Rb","Sr","Y","Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe","Cs","Ba","La","Ce","Pr","Nd","Pm","Sm","Eu","Gd","Tb","Dy","Ho","Er","Tm","Yb","Lu","Hf","Ta","W","Re","Os","Ir","Pt","Au","Hg","Tl","Pb","Bi","Po","At","Rn","Fr","Ra","Ac","Th","Pa","U","Np","Pu","Am","Cm","Bk","Cf","Es","Fm","Md","No","Lr","Rf","Db","Sg","Bh","Hs","Mt","Ds","Rg","Cn","Nh","Fl","Mc","Lv","Ts","Og"];
+  var NAMES = ["Hydrogen","Helium","Lithium","Beryllium","Boron","Carbon","Nitrogen","Oxygen","Fluorine","Neon","Sodium","Magnesium","Aluminium","Silicon","Phosphorus","Sulfur","Chlorine","Argon","Potassium","Calcium","Scandium","Titanium","Vanadium","Chromium","Manganese","Iron","Cobalt","Nickel","Copper","Zinc","Gallium","Germanium","Arsenic","Selenium","Bromine","Krypton","Rubidium","Strontium","Yttrium","Zirconium","Niobium","Molybdenum","Technetium","Ruthenium","Rhodium","Palladium","Silver","Cadmium","Indium","Tin","Antimony","Tellurium","Iodine","Xenon","Caesium","Barium","Lanthanum","Cerium","Praseodymium","Neodymium","Promethium","Samarium","Europium","Gadolinium","Terbium","Dysprosium","Holmium","Erbium","Thulium","Ytterbium","Lutetium","Hafnium","Tantalum","Tungsten","Rhenium","Osmium","Iridium","Platinum","Gold","Mercury","Thallium","Lead","Bismuth","Polonium","Astatine","Radon","Francium","Radium","Actinium","Thorium","Protactinium","Uranium","Neptunium","Plutonium","Americium","Curium","Berkelium","Californium","Einsteinium","Fermium","Mendelevium","Nobelium","Lawrencium","Rutherfordium","Dubnium","Seaborgium","Bohrium","Hassium","Meitnerium","Darmstadtium","Roentgenium","Copernicium","Nihonium","Flerovium","Moscovium","Livermorium","Tennessine","Oganesson"];
+
+  var NOBLE = {2:1,10:1,18:1,36:1,54:1,86:1,118:1};
+  var ALKALI = {3:1,11:1,19:1,37:1,55:1,87:1};
+  var ALKALINE = {4:1,12:1,20:1,38:1,56:1,88:1};
+  var HALOGEN = {9:1,17:1,35:1,53:1,85:1,117:1};
+  var METALLOID = {5:1,14:1,32:1,33:1,51:1,52:1};
+  var NONMETAL = {1:1,6:1,7:1,8:1,15:1,16:1,34:1};
+  var POST = {13:1,31:1,49:1,50:1,81:1,82:1,83:1,84:1,113:1,114:1,115:1,116:1};
+
+  function category(z){
+    if(NOBLE[z]) return "noble";
+    if(ALKALI[z]) return "alkali";
+    if(ALKALINE[z]) return "alkaline";
+    if(HALOGEN[z]) return "halogen";
+    if(METALLOID[z]) return "metalloid";
+    if(NONMETAL[z]) return "nonmetal";
+    if(z>=57 && z<=71) return "lanthanide";
+    if(z>=89 && z<=103) return "actinide";
+    if((z>=21&&z<=30)||(z>=39&&z<=48)||(z>=72&&z<=80)||(z>=104&&z<=112)) return "transition";
+    if(POST[z]) return "post";
+    return "transition";
+  }
+
+  var COLORS = {
+    alkali:[214,122,79], alkaline:[214,176,58], transition:[95,143,214],
+    post:[79,179,184], metalloid:[140,192,106], nonmetal:[111,207,151],
+    halogen:[217,178,63], noble:[176,127,214], lanthanide:[217,111,150],
+    actinide:[201,107,132]
+  };
+
+  function E(r,t){ return { r:r, t:t }; }
+
+  var ELEM = {
+    1:[E("lungs","Gas can displace oxygen."),E("brain","Low oxygen causes dizziness.")],
+    2:[E("lungs","Inert gas; can displace oxygen.")],
+    6:[E("lungs","Oxides irritate the lungs."),E("blood","Carbon oxides bind haemoglobin.")],
+    7:[E("lungs","Inert as a gas; nitrites affect blood pressure."),E("blood","Alters oxygen transport.")],
+    8:[E("lungs","Supports respiration; excess causes oxidative stress."),E("brain","Very high levels can cause seizures."),E("blood","Carried by haemoglobin.")],
+    9:[E("bones","Strengthens teeth and bones."),E("gut","Excess is corrosive.")],
+    11:[E("heart","Raises blood pressure in excess."),E("kidneys","Controls fluid balance.")],
+    12:[E("muscles","Relaxes muscle and nerve activity."),E("heart","Can lower blood pressure.")],
+    13:[E("bones","Accumulates in bone."),E("brain","High exposure affects memory.")],
+    14:[E("lungs","Dust scars the lungs.")],
+    15:[E("bones","Builds bone and DNA."),E("liver","White phosphorus is toxic.")],
+    16:[E("lungs","Irritates the airways."),E("skin","Compounds can burn skin.")],
+    17:[E("lungs","Gas irritates the airways."),E("blood","Electrolyte balance.")],
+    19:[E("heart","Excess causes arrhythmia."),E("muscles","Needed for contraction.")],
+    20:[E("bones","Builds bone."),E("muscles","Triggers contraction.")],
+    26:[E("blood","Carries oxygen."),E("liver","Excess stored in the liver.")],
+    29:[E("liver","Excess accumulates in the liver."),E("brain","High exposure affects the brain.")],
+    30:[E("gut","Excess causes nausea."),E("skin","Supports healing.")],
+    33:[E("skin","Causes pigmentation."),E("brain","Neurotoxic in high doses.")],
+    34:[E("skin","Excess changes hair and nails."),E("liver","High doses are toxic.")],
+    35:[E("brain","Can cause sedation."),E("skin","Irritates the skin.")],
+    47:[E("skin","Can cause grey skin discolouration.")],
+    53:[E("brain","Supports thyroid regulation.")],
+    80:[E("brain","Mercury is a neurotoxin."),E("kidneys","Damages the kidneys.")],
+    82:[E("brain","Impairs brain development."),E("kidneys","Damages the kidneys."),E("blood","Interferes with haemoglobin.")],
+    48:[E("kidneys","Cadmium damages the kidneys."),E("lungs","Inhaled dust damages the lungs.")],
+    92:[E("bones","Radioactive deposits in bone."),E("lungs","Irradiates the lungs."),E("kidneys","Damages the kidneys.")],
+    94:[E("bones","Radioactive deposits in bone."),E("lungs","Irradiates the lungs.")]
+  };
+
+  var CAT_PROFILE = {
+    alkali:[E("skin","Corrosive; reacts with moisture."),E("heart","Disrupts heart rhythm.")],
+    alkaline:[E("bones","Deposits in bone."),E("lungs","Dust irritates the lungs.")],
+    transition:[E("liver","Heavy-metal stress on the liver."),E("kidneys","Excreted by the kidneys.")],
+    post:[E("gut","Irritates the digestive tract."),E("brain","Can be neurotoxic.")],
+    metalloid:[E("skin","Irritates the skin."),E("lungs","Dust irritates the lungs.")],
+    nonmetal:[E("lungs","Irritates the airways.")],
+    halogen:[E("skin","Corrosive to tissue."),E("lungs","Irritates the lungs.")],
+    noble:[E("lungs","Inert gas; can displace oxygen.")],
+    lanthanide:[E("liver","Accumulates in the liver."),E("bones","Deposits in bone.")],
+    actinide:[E("bones","Radioactive deposits in bone."),E("lungs","Irradiates the lungs.")]
+  };
+
+  var ARRANGE_EFFECTS = {
+    linear: {
+      label:"Linear chain",
+      summary:"Long chains slip through membranes quickly and act fast.",
+      effects:[E("brain","Fast penetration of the blood-brain barrier."),E("skin","Easily absorbed through skin and mucosa.")]
+    },
+    bent: {
+      label:"Bent",
+      summary:"A kinked shape exposes reactive ends to tissue.",
+      effects:[E("lungs","Irritates the airways more strongly."),E("skin","Reactive ends irritate skin.")]
+    },
+    trigonal: {
+      label:"Trigonal",
+      summary:"Flat three-way symmetry spreads across receptors.",
+      effects:[E("brain","Binds several receptor types at once."),E("heart","Can disturb heart rhythm.")]
+    },
+    tetra: {
+      label:"Tetrahedral",
+      summary:"Compact 3D shape fits transporters and crosses barriers.",
+      effects:[E("brain","Crosses the blood-brain barrier efficiently."),E("kidneys","Cleared slowly by the kidneys.")]
+    },
+    ring: {
+      label:"Ring",
+      summary:"A stable ring resists breakdown and lingers in the body.",
+      effects:[E("liver","Slowly metabolised by the liver."),E("kidneys","Prolonged exposure for the kidneys.")]
+    },
+    cluster: {
+      label:"Cluster",
+      summary:"An insoluble cluster tends to deposit rather than dissolve.",
+      effects:[E("lungs","Particles can lodge in the lungs."),E("kidneys","Aggregates burden the kidneys.")]
+    }
+  };
+
+  var KNOWN = {
+    "C1O2": { name:"Carbon dioxide", summary:"Waste gas of respiration; drives breathing.", effects:[
+      E("brain","Triggers the urge to breathe."),E("lungs","Exchanged in the lungs; excess causes acidosis."),E("blood","Lowers blood pH.") ] },
+    "C1O1": { name:"Carbon monoxide", summary:"Odourless gas that blocks oxygen transport.", effects:[
+      E("blood","Binds haemoglobin far more strongly than oxygen."),E("brain","Causes headache and hypoxia."),E("heart","Can provoke arrhythmias.") ] },
+    "O2": { name:"Oxygen", summary:"Essential for cellular respiration.", effects:[
+      E("lungs","Exchanged into the blood."),E("blood","Carried by haemoglobin."),E("brain","Required for normal function."),E("muscles","Used to make energy.") ] },
+    "O3": { name:"Ozone", summary:"Reactive gas that irritates the airways.", effects:[
+      E("lungs","Causes coughing and airway inflammation."),E("skin","Irritates eyes and mucous membranes.") ] },
+    "H2O1": { name:"Water", summary:"Hydration and solvent for the body.", effects:[
+      E("brain","Supports normal cognition."),E("kidneys","Regulates fluid balance."),E("skin","Maintains hydration.") ] },
+    "H2O2": { name:"Hydrogen peroxide", summary:"Strong oxidiser; antiseptic but corrosive.", effects:[
+      E("skin","Bleaches and irritates the skin."),E("gut","Irritates the stomach."),E("blood","Oxidative damage at high doses.") ] },
+    "N1O1": { name:"Nitric oxide", summary:"Signalling gas that relaxes blood vessels.", effects:[
+      E("blood","Dilates blood vessels and lowers pressure."),E("brain","Neurotransmitter and immune signal.") ] },
+    "N1O2": { name:"Nitrogen dioxide", summary:"Toxic gas from combustion.", effects:[
+      E("lungs","Causes airway inflammation."),E("skin","Irritates eyes and skin.") ] },
+    "H3N1": { name:"Ammonia", summary:"Pungent gas and metabolic waste.", effects:[
+      E("lungs","Irritates the airways."),E("liver","Processed into urea."),E("brain","High levels are neurotoxic.") ] },
+    "C1H4": { name:"Methane", summary:"Flammable gas that displaces oxygen.", effects:[
+      E("lungs","Displaces oxygen in enclosed spaces."),E("brain","Can cause dizziness and asphyxia.") ] },
+    "C6H12O6": { name:"Glucose", summary:"Primary fuel for cells.", effects:[
+      E("brain","Main energy source."),E("muscles","Fuel for contraction."),E("liver","Stored as glycogen.") ] },
+    "C2H6O1": { name:"Ethanol", summary:"Alcohol that depresses the nervous system.", effects:[
+      E("brain","Depressant; impairs coordination."),E("liver","Metabolised and can cause damage."),E("gut","Irritates the stomach lining.") ] },
+    "C8H10N4O2": { name:"Caffeine", summary:"Stimulant that blocks sleepiness signals.", effects:[
+      E("brain","Increases alertness."),E("heart","Can raise heart rate."),E("kidneys","Mild diuretic effect.") ] },
+    "C9H8O4": { name:"Aspirin", summary:"Painkiller and anti-inflammatory.", effects:[
+      E("brain","Reduces pain and fever."),E("gut","Can irritate the stomach."),E("blood","Reduces clotting.") ] },
+    "Cl1Na1": { name:"Sodium chloride", summary:"Table salt and electrolyte.", effects:[
+      E("heart","Excess raises blood pressure."),E("kidneys","Handles sodium balance."),E("muscles","Needed for nerve signalling.") ] },
+    "Cl1H1": { name:"Hydrogen chloride", summary:"Strong acid; stomach acid component.", effects:[
+      E("skin","Corrosive to skin."),E("lungs","Irritates the airways."),E("gut","Stomach acid aids digestion.") ] },
+    "H2S1": { name:"Hydrogen sulfide", summary:"Toxic gas smelling of rotten eggs.", effects:[
+      E("brain","Blocks cellular respiration; neurotoxic."),E("lungs","Irritates the airways.") ] },
+    "O2S1": { name:"Sulfur dioxide", summary:"Pungent gas from burning sulfur.", effects:[
+      E("lungs","Causes bronchoconstriction."),E("skin","Irritates eyes and skin.") ] },
+    "O2Si1": { name:"Silica", summary:"Mineral dust that scars the lungs.", effects:[
+      E("lungs","Causes silicosis with long exposure.") ] },
+    "C6H6": { name:"Benzene", summary:"Solvent and known carcinogen.", effects:[
+      E("blood","Damages bone marrow and blood cells."),E("liver","Metabolised by the liver.") ] },
+    "C1Cl4": { name:"Carbon tetrachloride", summary:"Toxic solvent.", effects:[
+      E("liver","Causes severe liver damage."),E("kidneys","Damages the kidneys."),E("brain","Causes dizziness.") ] }
+  };
+
+  var CHEM = [
+    { name:"Dopamine", type:"Neurotransmitter", formula:"C8H11NO2", summary:"Reward, motivation and movement.", effects:[
+      E("brain","Reward, motivation, focus and motor control."),E("heart","High levels raise heart rate and pressure."),
+      E("kidneys","Increases renal blood flow and sodium excretion."),E("gut","Can slow gut motility.") ] },
+    { name:"Serotonin", type:"Neurotransmitter", formula:"C10H12N2O", summary:"Mood, sleep and appetite.", effects:[
+      E("brain","Regulates mood, sleep and appetite."),E("gut","Most serotonin is made in the gut; it controls motility."),
+      E("heart","Very high levels can affect heart valves."),E("bones","Contributes to bone density.") ] },
+    { name:"Oxytocin", type:"Hormone / neuropeptide", formula:"C43H66N12O12S2", summary:"Bonding, trust and childbirth.", effects:[
+      E("brain","Social bonding, trust and calm."),E("uterus","Triggers contractions during labour."),
+      E("breasts","Drives milk ejection."),E("heart","Can lower heart rate and pressure.") ] },
+    { name:"Endorphins", type:"Neuropeptides", formula:"C20H30N4O5", summary:"Pain relief and euphoria.", effects:[
+      E("brain","Analgesia and euphoria."),E("bones","Modulate pain signalling in the spinal cord."),E("muscles","Contribute to relaxation.") ] },
+    { name:"Adrenaline", type:"Hormone", formula:"C9H13NO3", summary:"Fight-or-flight response.", effects:[
+      E("heart","Faster and stronger heartbeats."),E("lungs","Opens the airways."),E("muscles","Increases blood flow and glucose."),
+      E("liver","Releases glucose."),E("skin","Shunts blood away and increases sweating.") ] },
+    { name:"Noradrenaline", type:"Neurotransmitter / hormone", formula:"C8H11NO3", summary:"Alertness and focus.", effects:[
+      E("brain","Arousal and attention."),E("heart","Raises heart rate."),E("skin","Constricts vessels and raises pressure.") ] },
+    { name:"GABA", type:"Neurotransmitter", formula:"C4H9NO2", summary:"Calming inhibition.", effects:[
+      E("brain","Reduces neuronal activity and anxiety."),E("muscles","Helps relax muscle tension.") ] },
+    { name:"Glutamate", type:"Neurotransmitter", formula:"C5H9NO4", summary:"Excitation and memory.", effects:[
+      E("brain","Learning, memory and excitatory signalling.") ] },
+    { name:"Acetylcholine", type:"Neurotransmitter", formula:"C7H16NO2", summary:"Muscle control and memory.", effects:[
+      E("brain","Memory and attention."),E("muscles","Triggers contraction at the neuromuscular junction."),
+      E("heart","Slows the heart rate."),E("gut","Stimulates digestion.") ] },
+    { name:"Histamine", type:"Biogenic amine", formula:"C5H9N3", summary:"Alertness and immune response.", effects:[
+      E("brain","Promotes wakefulness."),E("gut","Stimulates stomach acid."),E("skin","Causes itching and redness."),E("lungs","Narrows airways in allergy.") ] },
+    { name:"Melatonin", type:"Hormone", formula:"C13H16N2O2", summary:"Sleep and circadian rhythm.", effects:[
+      E("brain","Signals night-time and sleepiness."),E("skin","Light exposure suppresses production.") ] },
+    { name:"Cortisol", type:"Hormone", formula:"C21H30O5", summary:"Stress response and metabolism.", effects:[
+      E("liver","Raises blood glucose."),E("muscles","Breaks down protein for energy."),E("brain","Sharpens alertness but impairs memory."),
+      E("skin","Suppresses inflammation."),E("bones","Long-term excess reduces bone density.") ] },
+    { name:"Insulin", type:"Hormone", formula:"C257H383N65O77S6", summary:"Lowers blood sugar.", effects:[
+      E("liver","Stores glucose as glycogen."),E("muscles","Takes up glucose for energy."),E("skin","Lowers circulating glucose.") ] },
+    { name:"Testosterone", type:"Hormone", formula:"C19H28O2", summary:"Development and anabolism.", effects:[
+      E("muscles","Promotes muscle growth."),E("bones","Maintains bone density."),E("brain","Influences libido and mood."),E("pelvis","Supports sperm production.") ] },
+    { name:"Estrogen", type:"Hormone", formula:"C18H24O2", summary:"Reproductive and protective effects.", effects:[
+      E("uterus","Regulates the menstrual cycle."),E("bones","Protects bone density."),E("heart","Favourable cholesterol effects."),E("brain","Influences mood and cognition.") ] }
+  ];
+
+  var REGION_LABEL = {
+    brain:"Brain", heart:"Heart", lungs:"Lungs", gut:"Gut", liver:"Liver", kidneys:"Kidneys",
+    muscles:"Muscles", skin:"Skin", eyes:"Eyes", bones:"Bones", pelvis:"Reproductive",
+    uterus:"Uterus", breasts:"Breasts", blood:"Blood"
+  };
+
+  var listEl = document.getElementById("list");
+  var fxEl = document.getElementById("fx");
+  var elementSel = document.getElementById("element");
+  var countInput = document.getElementById("count");
+  var arrangementSel = document.getElementById("arrangement");
+  var compositionEl = document.getElementById("composition");
+  var formulaEl = document.getElementById("mol-formula");
+  var shapeEl = document.getElementById("mol-shape");
+  var molCountEl = document.getElementById("mol-count");
+
+  var atoms = [];
+  var currentKind = "chem";
+  var currentChem = 0;
+  var geometry = null;
+
+  for(var s = 0; s < SYMBOLS.length; s++){
+    var opt = document.createElement("option");
+    opt.value = s + 1;
+    opt.textContent = SYMBOLS[s] + " · " + NAMES[s];
+    elementSel.appendChild(opt);
+  }
+  elementSel.value = 6;
+
+  for(var i = 0; i < CHEM.length; i++){
+    (function(idx){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = CHEM[idx].name + '<span class="sub">' + CHEM[idx].type + "</span>";
+      b.addEventListener("click", function(){ selectChemical(idx); });
+      listEl.appendChild(b);
+    })(i);
+  }
+
+  function parseFormula(f){
+    var re = /([A-Z][a-z]?)(\d*)/g;
+    var m, out = [];
+    while((m = re.exec(f))){
+      var z = SYMBOLS.indexOf(m[1]) + 1;
+      if(z <= 0) continue;
+      var n = m[2] ? parseInt(m[2], 10) : 1;
+      for(var k = 0; k < n; k++) out.push(z);
+    }
+    return out;
+  }
+
+  function capAtoms(list, cap){
+    if(list.length <= cap) return list.slice();
+    var out = [];
+    var step = list.length / cap;
+    for(var i = 0; i < cap; i++) out.push(list[Math.floor(i * step)]);
+    return out;
+  }
+
+  function layout(n, mode){
+    var pos = [], i;
+    if(n === 0) return pos;
+    if(n === 1) return [[0,0,0]];
+    if(mode === "linear"){
+      for(i = 0; i < n; i++) pos.push([(i - (n - 1) / 2) * 1.65, 0, 0]);
+      return pos;
+    }
+    if(mode === "bent"){
+      var half = Math.ceil(n / 2);
+      for(i = 0; i < half; i++) pos.push([(i - half / 2) * 1.6, -0.8, 0]);
+      for(i = 0; i < n - half; i++) pos.push([(i - (n - half) / 2) * 1.6, 1.1, 0]);
+      return pos;
+    }
+    if(mode === "trigonal"){
+      for(i = 0; i < n; i++){
+        var arm = i % 3;
+        var row = Math.floor(i / 3);
+        var ang = arm / 3 * Math.PI * 2;
+        pos.push([Math.cos(ang) * (1.3 + row * 1.5), Math.sin(ang) * (1.3 + row * 1.5), 0]);
+      }
+      return pos;
+    }
+    if(mode === "tetra"){
+      var verts = [[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]];
+      for(i = 0; i < n; i++){
+        var v = verts[i % 4];
+        var layer = Math.floor(i / 4);
+        pos.push([v[0] * 1.6 + layer * 0.9, v[1] * 1.6, v[2] * 1.6]);
+      }
+      return pos;
+    }
+    if(mode === "ring"){
+      var r = Math.max(1.9, n * 1.65 / (2 * Math.PI));
+      for(i = 0; i < n; i++){
+        var a = i / n * Math.PI * 2;
+        pos.push([Math.cos(a) * r, Math.sin(a) * r, 0]);
+      }
+      return pos;
+    }
+    var gold = 2.39996323;
+    var rr = 1.2 + Math.cbrt(n) * 1.35;
+    for(i = 0; i < n; i++){
+      var y = 1 - (i + 0.5) * 2 / n;
+      var rad = Math.sqrt(Math.max(0, 1 - y * y));
+      var phi = i * gold;
+      pos.push([Math.cos(phi) * rad * rr, y * rr, Math.sin(phi) * rad * rr]);
+    }
+    return pos;
+  }
+
+  function buildGeometry(atomList, mode){
+    var list = capAtoms(atomList, 170);
+    var pos = layout(list.length, mode);
+    var atomsOut = [];
+    var i;
+    for(i = 0; i < list.length; i++){
+      atomsOut.push({
+        z: list[i],
+        pos: pos[i],
+        color: COLORS[category(list[i])]
+      });
+    }
+    var bonds = [];
+    var threshold = 2.35;
+    for(i = 0; i < atomsOut.length; i++){
+      for(var j = i + 1; j < atomsOut.length; j++){
+        var dx = atomsOut[i].pos[0] - atomsOut[j].pos[0];
+        var dy = atomsOut[i].pos[1] - atomsOut[j].pos[1];
+        var dz = atomsOut[i].pos[2] - atomsOut[j].pos[2];
+        if(dx*dx + dy*dy + dz*dz <= threshold * threshold) bonds.push([i, j]);
+      }
+    }
+    var maxR = 1;
+    for(i = 0; i < atomsOut.length; i++){
+      var d = Math.hypot(atomsOut[i].pos[0], atomsOut[i].pos[1], atomsOut[i].pos[2]);
+      if(d > maxR) maxR = d;
+    }
+    return { atoms: atomsOut, bonds: bonds, worldR: maxR + 2.4, shown: list.length, total: atomList.length };
+  }
+
+  var canvas = document.getElementById("mol");
+  var ctx = canvas.getContext("2d");
+  var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  var W = 0, H = 0;
+  var view = { yaw: 0.7, pitch: -0.45, zoom: 1, auto: true, dragging: false, last: 0 };
+
+  function resize(){
+    var rect = canvas.getBoundingClientRect();
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function makeView(){
+    var minD = Math.min(W, H);
+    var focal = (minD / 2) / Math.tan(20 * Math.PI / 180);
+    var worldR = geometry ? geometry.worldR : 6;
+    var baseD = worldR * focal / (0.42 * minD);
+    return { focal: focal, D: baseD / view.zoom, cx: W / 2, cy: H / 2 };
+  }
+
+  function project(v, p){
+    var cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    var x1 = p[0] * cy - p[1] * sy;
+    var y1 = p[0] * sy + p[1] * cy;
+    var z1 = p[2];
+    var cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+    var y2 = y1 * cp - z1 * sp;
+    var z2 = y1 * sp + z1 * cp;
+    var depth = v.D - z2;
+    if(depth <= 0.2) return null;
+    var f = v.focal / depth;
+    return { x: v.cx + x1 * f, y: v.cy - y2 * f, d: depth };
+  }
+
+  function render(){
+    if(!geometry) return;
+    if(!W || !H) resize();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#0b0b0b";
+    ctx.fillRect(0, 0, W, H);
+
+    var v = makeView();
+    var i, a, b, pa, pb;
+
+    ctx.lineWidth = 2;
+    for(i = 0; i < geometry.bonds.length; i++){
+      a = geometry.atoms[geometry.bonds[i][0]];
+      b = geometry.atoms[geometry.bonds[i][1]];
+      pa = project(v, a.pos);
+      pb = project(v, b.pos);
+      if(!pa || !pb) continue;
+      ctx.strokeStyle = "rgba(190,200,215,0.45)";
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
+
+    var items = [];
+    for(i = 0; i < geometry.atoms.length; i++){
+      a = geometry.atoms[i];
+      var p = project(v, a.pos);
+      if(!p) continue;
+      var r = Math.max(4, Math.min(34, v.focal * 0.52 / p.d));
+      items.push({ x:p.x, y:p.y, r:r, d:p.d, c:a.color, z:a.z });
+    }
+    items.sort(function(m, n){ return n.d - m.d; });
+
+    for(i = 0; i < items.length; i++){
+      var it = items[i];
+      ctx.fillStyle = "rgb(" + it.c[0] + "," + it.c[1] + "," + it.c[2] + ")";
+      ctx.beginPath();
+      ctx.arc(it.x, it.y, it.r, 0, 6.2832);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if(it.r > 9){
+        ctx.fillStyle = "#111";
+        ctx.font = "600 " + Math.round(it.r * 0.85) + "px system-ui, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(SYMBOLS[it.z - 1], it.x, it.y + 1);
+      }
+    }
+  }
+
+  function loop(ts){
+    var dt = view.last ? Math.min(0.05, (ts - view.last) / 1000) : 0.016;
+    view.last = ts;
+    if(view.auto && !view.dragging) view.yaw += dt * 0.18;
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  canvas.addEventListener("pointerdown", function(ev){
+    view.dragging = true;
+    view.x = ev.clientX;
+    view.y = ev.clientY;
+    view.auto = false;
+    if(canvas.setPointerCapture){ try{ canvas.setPointerCapture(ev.pointerId); }catch(e){} }
+  });
+  canvas.addEventListener("pointermove", function(ev){
+    if(!view.dragging) return;
+    var dx = ev.clientX - view.x, dy = ev.clientY - view.y;
+    view.x = ev.clientX;
+    view.y = ev.clientY;
+    view.yaw += dx * 0.007;
+    view.pitch = Math.max(-1.4, Math.min(1.4, view.pitch + dy * 0.007));
+  });
+  function endDrag(){ view.dragging = false; }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", endDrag);
+  canvas.addEventListener("wheel", function(ev){
+    ev.preventDefault();
+    view.zoom = Math.max(0.5, Math.min(3.2, view.zoom * Math.exp(-ev.deltaY * 0.0012)));
+  }, { passive:false });
+
+  window.addEventListener("resize", function(){ resize(); render(); });
+
+  function hillFormula(counts){
+    var keys = Object.keys(counts).sort();
+    var order = [];
+    if(counts.C !== undefined){
+      order.push("C");
+      if(counts.H !== undefined) order.push("H");
+      for(var i = 0; i < keys.length; i++){
+        if(keys[i] !== "C" && keys[i] !== "H") order.push(keys[i]);
+      }
+    } else {
+      order = keys;
+    }
+    var out = "";
+    for(var j = 0; j < order.length; j++){
+      out += order[j] + (counts[order[j]] > 1 ? counts[order[j]] : "");
+    }
+    return out;
+  }
+
+  function keyOf(counts){
+    var keys = Object.keys(counts).sort();
+    var out = "";
+    for(var i = 0; i < keys.length; i++) out += keys[i] + counts[keys[i]];
+    return out;
+  }
+
+  function prettyFormula(plain){
+    var sub = { "0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉" };
+    return plain.replace(/\d/g, function(d){ return sub[d]; });
+  }
+
+  function countsFromAtoms(list){
+    var counts = {};
+    for(var i = 0; i < list.length; i++){
+      var sym = SYMBOLS[list[i] - 1];
+      counts[sym] = (counts[sym] || 0) + 1;
+    }
+    return counts;
+  }
+
+  function updateComposition(){
+    if(atoms.length === 0){
+      compositionEl.innerHTML = '<span class="muted">No atoms added yet.</span>';
+      return;
+    }
+    var counts = countsFromAtoms(atoms);
+    var parts = [];
+    for(var sym in counts) parts.push(sym + " × " + counts[sym]);
+    compositionEl.innerHTML = "<b>" + prettyFormula(hillFormula(counts)) + "</b><br><span class=\"muted\">" + parts.join(" · ") + "</span>";
+  }
+
+  function showEffects(name, type, summary, effects, note){
+    var html = "";
+    html += '<div class="name">' + name + "</div>";
+    html += '<div class="type">' + type + "</div>";
+    html += '<div class="rule"></div>';
+    html += '<div class="summary">' + summary + "</div>";
+    if(note) html += '<div class="note">' + note + "</div>";
+    html += '<div class="rule"></div>';
+    for(var i = 0; i < effects.length; i++){
+      html += '<div class="item"><span class="reg">' + (REGION_LABEL[effects[i].r] || effects[i].r) +
+              '</span><span class="txt">' + effects[i].t + "</span></div>";
+    }
+    fxEl.innerHTML = html;
+  }
+
+  function setGeometry(list, mode){
+    geometry = buildGeometry(list, mode);
+    var counts = countsFromAtoms(list);
+    formulaEl.textContent = prettyFormula(hillFormula(counts)) || "—";
+    shapeEl.textContent = ARRANGE_EFFECTS[mode] ? ARRANGE_EFFECTS[mode].label : "Cluster";
+    var cap = geometry.shown < geometry.total ? " (showing " + geometry.shown + " of " + geometry.total + ")" : "";
+    molCountEl.textContent = list.length + " atoms" + cap;
+  }
+
+  function selectChemical(idx){
+    currentKind = "chem";
+    currentChem = idx;
+    var c = CHEM[idx];
+    var buttons = listEl.querySelectorAll("button");
+    for(var i = 0; i < buttons.length; i++) buttons[i].classList.toggle("on", i === idx);
+    setGeometry(parseFormula(c.formula), "cluster");
+    showEffects(c.name, c.type, c.summary, c.effects, "");
+    view.zoom = 1;
+  }
+
+  function addAtom(){
+    var z = parseInt(elementSel.value, 10);
+    var n = Math.max(1, Math.min(99, parseInt(countInput.value, 10) || 1));
+    for(var i = 0; i < n; i++) atoms.push(z);
+    updateComposition();
+  }
+
+  function clearAtoms(){
+    atoms = [];
+    updateComposition();
+  }
+
+  function analyze(){
+    if(atoms.length === 0){
+      showEffects("Empty molecule", "—", "Add atoms first.", [E("gut","Nothing to analyse.")], "");
+      return;
+    }
+    currentKind = "built";
+    var mode = arrangementSel.value;
+    setGeometry(atoms, mode);
+
+    var counts = countsFromAtoms(atoms);
+    var plain = hillFormula(counts);
+    var known = KNOWN[keyOf(counts)];
+    var arr = ARRANGE_EFFECTS[mode];
+
+    if(known){
+      showEffects(known.name, "Known substance", known.summary, known.effects,
+        "Arrangement: " + arr.label + ". " + arr.summary);
+      return;
+    }
+
+    var effects = [];
+    var seen = {};
+    function add(r, t){
+      var k = r + "|" + t;
+      if(seen[k]) return;
+      seen[k] = true;
+      effects.push(E(r, t));
+    }
+
+    var parts = [];
+    var heavy = false;
+    var hasC = counts.C, hasH = counts.H, hasO = counts.O, hasN = counts.N, hasS = counts.S;
+
+    for(var z = 1; z <= 118; z++){
+      var sym = SYMBOLS[z - 1];
+      var n = counts[sym];
+      if(!n) continue;
+      parts.push(sym + (n > 1 ? n : ""));
+      if((z >= 78 && z <= 82) || z === 48 || (z >= 92 && z <= 94)) heavy = true;
+      var prof = ELEM[z] || CAT_PROFILE[category(z)] || [];
+      for(var e = 0; e < prof.length; e++){
+        add(prof[e].r, prof[e].t);
+        if(n >= 5){
+          if(prof[e].r === "liver") add("liver","Large amount overloads the liver.");
+          if(prof[e].r === "kidneys") add("kidneys","Large amount burdens the kidneys.");
+        }
+      }
+    }
+
+    if(hasC && hasO && (counts.O >= 2)) add("blood","Carbon oxides can bind haemoglobin.");
+    if(hasO && counts.O >= 5) add("lungs","Strong oxidiser: irritates the airways.");
+    if(hasO && counts.O >= 5) add("skin","Strong oxidiser: burns skin and mucosa.");
+    if(hasN && hasO) add("lungs","Nitrogen oxides irritate the lungs.");
+    if(hasS && hasO) add("lungs","Sulfur oxides constrict the airways.");
+    if(hasH && hasO && counts.H >= 2) add("skin","Reacts with moisture; may be corrosive.");
+    var hasAlkali = false;
+    var hasHalogen = false;
+    for(var z2 = 1; z2 <= 118; z2++){
+      if(!counts[SYMBOLS[z2 - 1]]) continue;
+      if(ALKALI[z2] || ALKALINE[z2]) hasAlkali = true;
+      if(HALOGEN[z2]) hasHalogen = true;
+      if(ALKALI[z2] && hasO) add("skin","Alkali metal plus oxygen reacts violently with moisture.");
+    }
+    if(hasAlkali && hasHalogen) add("gut","Corrosive salt irritates the digestive tract.");
+    if(heavy) add("kidneys","Heavy metal or radioactive burden on the kidneys.");
+    if(heavy) add("brain","Heavy metals can accumulate in the brain.");
+
+    for(var ai = 0; ai < arr.effects.length; ai++) add(arr.effects[ai].r, arr.effects[ai].t);
+
+    var summary = "Locally estimated from " + parts.join(", ") + " arranged as a " + arr.label.toLowerCase() + ".";
+    var note = "No common stable compound with this exact formula is known. The effect is guessed in the browser from element and bonding rules. Arrangement: " + arr.summary;
+
+    showEffects(prettyFormula(plain), "Extrapolated", summary, effects, note);
+    view.zoom = 1;
+  }
+
+  document.getElementById("tab-chem").addEventListener("click", function(){
+    this.classList.add("on");
+    document.getElementById("tab-build").classList.remove("on");
+    document.getElementById("pane-chem").hidden = false;
+    document.getElementById("pane-build").hidden = true;
+  });
+  document.getElementById("tab-build").addEventListener("click", function(){
+    this.classList.add("on");
+    document.getElementById("tab-chem").classList.remove("on");
+    document.getElementById("pane-chem").hidden = true;
+    document.getElementById("pane-build").hidden = false;
+  });
+
+  document.getElementById("add").addEventListener("click", addAtom);
+  document.getElementById("clear").addEventListener("click", clearAtoms);
+  document.getElementById("analyze").addEventListener("click", analyze);
+  arrangementSel.addEventListener("change", function(){
+    if(currentKind === "built" && atoms.length) analyze();
+  });
+
+  updateComposition();
+  resize();
+  selectChemical(0);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molecule / Alloy Builder · 3D</title>
+<style>
+  :root{
+    --bg:#0b0b0b;
+    --panel:#111111;
+    --line:#2a2a2a;
+    --muted:#9a9a9a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    background:var(--bg);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+    font-size:14px;overflow:hidden;
+  }
+  #scene{position:fixed;inset:0;display:block;width:100%;height:100%;
+    touch-action:none;cursor:grab;background:#0b0b0b}
+  #scene:active{cursor:grabbing}
+
+  .hud{position:fixed;top:0;left:0;padding:14px 16px;z-index:5;pointer-events:none}
+  .hud a{
+    pointer-events:auto;color:#fff;text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:#111;padding:6px 12px;display:inline-block;
+  }
+  .hud a:hover{background:#1c1c1c}
+  .hud h1{margin:12px 0 0;font-size:17px;font-weight:600}
+
+  .panel{
+    position:fixed;left:16px;top:104px;width:238px;z-index:5;
+    background:#111;border:1px solid var(--line);padding:12px;
+    display:grid;gap:8px;
+  }
+  .panel label{font-size:12px;color:var(--muted);display:block}
+  .panel select,.panel button{
+    width:100%;background:#161616;color:#fff;border:1px solid var(--line);
+    font:inherit;font-size:13px;padding:7px 8px;border-radius:0;cursor:pointer;margin-top:4px;
+  }
+  .panel select{background:#161616}
+  .panel button:hover{background:#222}
+  .panel .row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .panel .row button{margin-top:0}
+  .stats{border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--muted);line-height:1.5}
+  .stats b{color:#fff;font-weight:500}
+  .formula{font-size:15px;color:#fff;word-break:break-all}
+
+  .hint{
+    position:fixed;left:0;right:0;bottom:12px;text-align:center;z-index:5;
+    font-size:11.5px;color:var(--muted);pointer-events:none;
+  }
+
+  .pad{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:7;
+    display:none;grid-template-columns:repeat(3,38px);grid-auto-rows:38px;gap:4px}
+  .pad.on{display:grid}
+  .pad button{background:#161616;border:1px solid var(--line);color:#fff;font:inherit;
+    font-size:14px;cursor:pointer;border-radius:0;touch-action:none}
+  .pad button:nth-child(1){grid-column:2;grid-row:1}
+  .pad button:nth-child(2){grid-column:1;grid-row:2}
+  .pad button:nth-child(3){grid-column:2;grid-row:2}
+  .pad button:nth-child(4){grid-column:3;grid-row:2}
+  .pad button:nth-child(5){grid-column:1;grid-row:3}
+  .pad button:nth-child(6){grid-column:3;grid-row:3}
+
+  @media (max-width:720px){
+    .pad{top:38%;grid-template-columns:repeat(3,34px);grid-auto-rows:34px}
+  }
+
+  @media (max-width:640px){
+    .panel{left:8px;right:8px;top:auto;bottom:44px;width:auto}
+    .hint{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="hud">
+  <a href="bohr-periodic-table.html">← Periodic table</a>
+  <h1>Molecule / alloy builder</h1>
+</div>
+
+<div class="panel">
+  <label>Element
+    <select id="element" aria-label="Element"></select>
+  </label>
+  <button id="add" type="button">Add atom</button>
+
+  <label>Arrangement
+    <select id="arrangement" aria-label="Arrangement">
+      <option value="linear">Linear</option>
+      <option value="bent">Bent</option>
+      <option value="trigonal">Trigonal</option>
+      <option value="tetra">Tetrahedral</option>
+      <option value="ring">Ring</option>
+      <option value="cluster">Cluster</option>
+    </select>
+  </label>
+  <button id="apply" type="button">Apply arrangement</button>
+
+  <div class="row">
+    <button id="clear" type="button">Clear</button>
+    <button id="cam-toggle" type="button">Free camera</button>
+  </div>
+
+  <div class="stats">
+    <div>Formula <span class="formula" id="formula">—</span></div>
+    <div>Type <b id="kind">—</b> · Atoms <b id="count">0</b></div>
+    <div>Selected <b id="selected">—</b></div>
+  </div>
+</div>
+
+<div class="hint" id="hint">Click an atom and drag to move it · drag empty space to orbit · scroll to zoom</div>
+
+<div class="pad" id="pad">
+  <button type="button" data-k="w" aria-label="Forward">▲</button>
+  <button type="button" data-k="a" aria-label="Left">◀</button>
+  <button type="button" data-k="s" aria-label="Back">▼</button>
+  <button type="button" data-k="d" aria-label="Right">▶</button>
+  <button type="button" data-k="q" aria-label="Down">Q</button>
+  <button type="button" data-k="e" aria-label="Up">E</button>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SYMBOLS = ["H","He","Li","Be","B","C","N","O","F","Ne","Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca","Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr","Rb","Sr","Y","Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe","Cs","Ba","La","Ce","Pr","Nd","Pm","Sm","Eu","Gd","Tb","Dy","Ho","Er","Tm","Yb","Lu","Hf","Ta","W","Re","Os","Ir","Pt","Au","Hg","Tl","Pb","Bi","Po","At","Rn","Fr","Ra","Ac","Th","Pa","U","Np","Pu","Am","Cm","Bk","Cf","Es","Fm","Md","No","Lr","Rf","Db","Sg","Bh","Hs","Mt","Ds","Rg","Cn","Nh","Fl","Mc","Lv","Ts","Og"];
+
+  var NAMES = ["Hydrogen","Helium","Lithium","Beryllium","Boron","Carbon","Nitrogen","Oxygen","Fluorine","Neon","Sodium","Magnesium","Aluminium","Silicon","Phosphorus","Sulfur","Chlorine","Argon","Potassium","Calcium","Scandium","Titanium","Vanadium","Chromium","Manganese","Iron","Cobalt","Nickel","Copper","Zinc","Gallium","Germanium","Arsenic","Selenium","Bromine","Krypton","Rubidium","Strontium","Yttrium","Zirconium","Niobium","Molybdenum","Technetium","Ruthenium","Rhodium","Palladium","Silver","Cadmium","Indium","Tin","Antimony","Tellurium","Iodine","Xenon","Caesium","Barium","Lanthanum","Cerium","Praseodymium","Neodymium","Promethium","Samarium","Europium","Gadolinium","Terbium","Dysprosium","Holmium","Erbium","Thulium","Ytterbium","Lutetium","Hafnium","Tantalum","Tungsten","Rhenium","Osmium","Iridium","Platinum","Gold","Mercury","Thallium","Lead","Bismuth","Polonium","Astatine","Radon","Francium","Radium","Actinium","Thorium","Protactinium","Uranium","Neptunium","Plutonium","Americium","Curium","Berkelium","Californium","Einsteinium","Fermium","Mendelevium","Nobelium","Lawrencium","Rutherfordium","Dubnium","Seaborgium","Bohrium","Hassium","Meitnerium","Darmstadtium","Roentgenium","Copernicium","Nihonium","Flerovium","Moscovium","Livermorium","Tennessine","Oganesson"];
+
+  var NOBLE = {2:1,10:1,18:1,36:1,54:1,86:1,118:1};
+  var ALKALI = {3:1,11:1,19:1,37:1,55:1,87:1};
+  var ALKALINE = {4:1,12:1,20:1,38:1,56:1,88:1};
+  var HALOGEN = {9:1,17:1,35:1,53:1,85:1,117:1};
+  var METALLOID = {5:1,14:1,32:1,33:1,51:1,52:1};
+  var NONMETAL = {1:1,6:1,7:1,8:1,15:1,16:1,34:1};
+  var POST = {13:1,31:1,49:1,50:1,81:1,82:1,83:1,84:1,113:1,114:1,115:1,116:1};
+
+  var COLORS = {
+    alkali: [214, 122, 79],
+    alkaline: [214, 176, 58],
+    transition: [95, 143, 214],
+    post: [79, 179, 184],
+    metalloid: [140, 192, 106],
+    nonmetal: [111, 207, 151],
+    halogen: [217, 178, 63],
+    noble: [176, 127, 214],
+    lanthanide: [217, 111, 150],
+    actinide: [201, 107, 132]
+  };
+
+  function category(z){
+    if(NOBLE[z]) return "noble";
+    if(ALKALI[z]) return "alkali";
+    if(ALKALINE[z]) return "alkaline";
+    if(HALOGEN[z]) return "halogen";
+    if(METALLOID[z]) return "metalloid";
+    if(NONMETAL[z]) return "nonmetal";
+    if(z>=57 && z<=71) return "lanthanide";
+    if(z>=89 && z<=103) return "actinide";
+    if((z>=21&&z<=30)||(z>=39&&z<=48)||(z>=72&&z<=80)||(z>=104&&z<=112)) return "transition";
+    if(POST[z]) return "post";
+    return "transition";
+  }
+
+  function isMetal(z){
+    var c = category(z);
+    return c === "alkali" || c === "alkaline" || c === "transition" ||
+           c === "post" || c === "lanthanide" || c === "actinide";
+  }
+
+  var canvas = document.getElementById("scene");
+  var ctx = canvas.getContext("2d");
+  var elSelect = document.getElementById("element");
+  var arrSelect = document.getElementById("arrangement");
+  var formulaEl = document.getElementById("formula");
+  var kindEl = document.getElementById("kind");
+  var countEl = document.getElementById("count");
+  var selectedEl = document.getElementById("selected");
+  var hint = document.getElementById("hint");
+  var camBtn = document.getElementById("cam-toggle");
+
+  var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  var W = 0, H = 0;
+  var FOV = 40 * Math.PI / 180;
+  var WORLD_R = 7.2;
+
+  var state = {
+    yaw: 0.6, pitch: -0.55, zoom: 1,
+    auto: true, dragging: false, lastInput: 0,
+    free: false,
+    cam: { pos: [0, 0, 0], yaw: 0, pitch: 0 },
+    keys: {},
+    dragAtom: -1,
+    atoms: []
+  };
+
+  for(var i = 0; i < SYMBOLS.length; i++){
+    var o = document.createElement("option");
+    o.value = i + 1;
+    o.textContent = SYMBOLS[i] + " · " + NAMES[i];
+    elSelect.appendChild(o);
+  }
+  elSelect.value = 6;
+
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+
+  function makeView(){
+    var minD = Math.min(W, H);
+    var focal = (minD / 2) / Math.tan(FOV / 2);
+    var baseD = WORLD_R * focal / (0.42 * minD);
+    return { focal: focal, D: baseD / state.zoom, cx: W / 2, cy: H / 2 };
+  }
+
+  function basis(){
+    if(!state.free){
+      var cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+      var cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+      return {
+        right: [cy, -sy, 0],
+        up: [sy * cp, cy * cp, -sp]
+      };
+    }
+    var cy2 = Math.cos(state.cam.yaw), sy2 = Math.sin(state.cam.yaw);
+    var cp2 = Math.cos(state.cam.pitch), sp2 = Math.sin(state.cam.pitch);
+    var fx = sy2*cp2, fy = sp2, fz = -cy2*cp2;
+    var rx = cy2, ry = 0, rz = sy2;
+    return {
+      right: [rx, ry, rz],
+      up: [ry*fz - rz*fy, rz*fx - rx*fz, rx*fy - ry*fx]
+    };
+  }
+
+  function makeProj(v){
+    if(!state.free){
+      var cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+      var cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+      return function(p){
+        var x1 = p[0] * cy - p[1] * sy;
+        var y1 = p[0] * sy + p[1] * cy;
+        var z1 = p[2];
+        var y2 = y1 * cp - z1 * sp;
+        var z2 = y1 * sp + z1 * cp;
+        var depth = v.D - z2;
+        if(depth <= 0.2) return null;
+        var f = v.focal / depth;
+        return { x: v.cx + x1 * f, y: v.cy - y2 * f, d: depth };
+      };
+    }
+    var cy2 = Math.cos(state.cam.yaw), sy2 = Math.sin(state.cam.yaw);
+    var cp2 = Math.cos(state.cam.pitch), sp2 = Math.sin(state.cam.pitch);
+    var fx = sy2*cp2, fy = sp2, fz = -cy2*cp2;
+    var rx = cy2, ry = 0, rz = sy2;
+    var ux = ry*fz - rz*fy, uy = rz*fx - rx*fz, uz = rx*fy - ry*fx;
+    return function(p){
+      var qx = p[0]-state.cam.pos[0], qy = p[1]-state.cam.pos[1], qz = p[2]-state.cam.pos[2];
+      var depth = qx*fx + qy*fy + qz*fz;
+      if(depth <= 0.2) return null;
+      var xc = qx*rx + qy*ry + qz*rz;
+      var yc = qx*ux + qy*uy + qz*uz;
+      return { x: v.cx + v.focal*xc/depth, y: v.cy - v.focal*yc/depth, d: depth };
+    };
+  }
+
+  function resize(){
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function patternPos(mode, i, n){
+    if(mode === "linear"){
+      return [(i - (n - 1) / 2) * 2.0, 0, 0];
+    }
+    if(mode === "bent"){
+      if(i === 0) return [-1.1, -0.4, 0];
+      if(i === 1) return [1.1, -0.4, 0];
+      var a = Math.PI * (2 * (i - 2) / Math.max(1, n - 2) + 0.5);
+      return [Math.cos(a) * 2.0, 1.2 + Math.sin(a) * 0.8, 0];
+    }
+    if(mode === "trigonal"){
+      var t = i / Math.max(1, n) * Math.PI * 2;
+      return [Math.cos(t) * 2.0, Math.sin(t) * 2.0, 0];
+    }
+    if(mode === "tetra"){
+      var tv = [[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]];
+      var q = tv[i % 4];
+      var layer = Math.floor(i / 4) * 0.8;
+      return [q[0] * 1.7 + layer, q[1] * 1.7, q[2] * 1.7];
+    }
+    if(mode === "ring"){
+      var r = Math.max(1.9, n * 0.5);
+      var a2 = i / Math.max(1, n) * Math.PI * 2;
+      return [Math.cos(a2) * r, Math.sin(a2) * r, 0];
+    }
+    var gold = 2.39996323;
+    var rr = 1.2 + Math.cbrt((i + 0.5) / Math.max(1, n)) * 2.2;
+    return [Math.cos(i * gold) * rr, Math.sin(i * gold) * rr, Math.sin(i * gold * 0.7) * 1.6];
+  }
+
+  function applyArrangement(){
+    var mode = arrSelect.value;
+    var n = state.atoms.length;
+    for(var i = 0; i < n; i++){
+      state.atoms[i].pos = patternPos(mode, i, n);
+    }
+    updateStats();
+  }
+
+  function addAtom(){
+    var z = parseInt(elSelect.value, 10);
+    var cat = category(z);
+    var col = COLORS[cat];
+    var n = state.atoms.length;
+    var pos = patternPos(arrSelect.value, n, n + 1);
+    state.atoms.push({
+      z: z, pos: [pos[0], pos[1], pos[2]], color: col
+    });
+    updateStats();
+  }
+
+  function clearAtoms(){
+    state.atoms = [];
+    updateStats();
+  }
+
+  function updateStats(){
+    var counts = {};
+    var order = [];
+    var allMetal = state.atoms.length > 0;
+    for(var i = 0; i < state.atoms.length; i++){
+      var a = state.atoms[i];
+      var s = SYMBOLS[a.z - 1];
+      if(counts[s] === undefined){ counts[s] = 0; order.push(s); }
+      counts[s]++;
+      if(!isMetal(a.z)) allMetal = false;
+    }
+    var formula = "";
+    for(var k = 0; k < order.length; k++){
+      formula += order[k] + (counts[order[k]] > 1 ? counts[order[k]] : "");
+    }
+    formulaEl.textContent = formula || "—";
+    kindEl.textContent = state.atoms.length === 0 ? "—" : (allMetal ? "Alloy" : "Molecule");
+    countEl.textContent = state.atoms.length;
+    selectedEl.textContent = SYMBOLS[parseInt(elSelect.value, 10) - 1];
+  }
+
+  function render(){
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#0b0b0b";
+    ctx.fillRect(0, 0, W, H);
+
+    var v = makeView();
+    var proj = makeProj(v);
+    var atoms = state.atoms;
+
+    var projected = [];
+    for(var i = 0; i < atoms.length; i++){
+      var p = proj(atoms[i].pos);
+      if(!p) continue;
+      projected.push({ i: i, x: p.x, y: p.y, d: p.d });
+    }
+
+    ctx.lineWidth = 2;
+    for(var a = 0; a < atoms.length; a++){
+      for(var b = a + 1; b < atoms.length; b++){
+        var dx = atoms[a].pos[0] - atoms[b].pos[0];
+        var dy = atoms[a].pos[1] - atoms[b].pos[1];
+        var dz = atoms[a].pos[2] - atoms[b].pos[2];
+        var dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+        if(dist > 3.6) continue;
+        var pa = proj(atoms[a].pos);
+        var pb = proj(atoms[b].pos);
+        if(!pa || !pb) continue;
+        ctx.strokeStyle = "rgba(210,220,235," + (0.6 - dist * 0.1).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      }
+    }
+
+    projected.sort(function(a, b){ return b.d - a.d; });
+
+    for(var q = 0; q < projected.length; q++){
+      var pr = projected[q];
+      var atom = atoms[pr.i];
+      var radius = clamp(v.focal * 0.62 / pr.d, 7, 52);
+      var col = atom.color;
+      var lum = (col[0] * 0.299 + col[1] * 0.587 + col[2] * 0.114) / 255;
+
+      ctx.fillStyle = "rgb(" + col[0] + "," + col[1] + "," + col[2] + ")";
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, radius, 0, 6.2832);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = Math.max(1, radius * 0.06);
+      ctx.stroke();
+
+      if(radius > 10){
+        ctx.fillStyle = lum > 0.6 ? "#111111" : "#ffffff";
+        ctx.font = "600 " + Math.round(radius * 0.85) + "px system-ui, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(SYMBOLS[atom.z - 1], pr.x, pr.y + 1);
+      }
+    }
+  }
+
+  function hitAtom(mx, my){
+    var v = makeView();
+    var proj = makeProj(v);
+    var best = -1, bestD = 1e9;
+    for(var i = 0; i < state.atoms.length; i++){
+      var p = proj(state.atoms[i].pos);
+      if(!p) continue;
+      var radius = clamp(v.focal * 0.62 / p.d, 7, 52);
+      var dx = mx - p.x, dy = my - p.y;
+      if(dx*dx + dy*dy <= radius * radius && p.d < bestD){
+        bestD = p.d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  var drag = { on: false, x: 0, y: 0 };
+
+  canvas.addEventListener("pointerdown", function(ev){
+    var rect = canvas.getBoundingClientRect();
+    var mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+    var hit = hitAtom(mx, my);
+    drag.on = true;
+    drag.x = ev.clientX;
+    drag.y = ev.clientY;
+    state.dragging = true;
+    state.auto = false;
+    state.lastInput = Date.now();
+    if(hit >= 0){
+      state.dragAtom = hit;
+      drag.on = false;
+      state.dragging = false;
+    } else {
+      state.dragAtom = -1;
+    }
+    if(canvas.setPointerCapture){ try{ canvas.setPointerCapture(ev.pointerId); }catch(e){} }
+  });
+
+  canvas.addEventListener("pointermove", function(ev){
+    if(state.dragAtom >= 0){
+      var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      drag.x = ev.clientX;
+      drag.y = ev.clientY;
+      if(dx === 0 && dy === 0) return;
+      var v = makeView();
+      var proj = makeProj(v);
+      var atom = state.atoms[state.dragAtom];
+      var p = proj(atom.pos);
+      if(!p) return;
+      var bs = basis();
+      var scale = p.d / v.focal;
+      var mx = dx * scale, my = -dy * scale;
+      atom.pos[0] += bs.right[0] * mx + bs.up[0] * my;
+      atom.pos[1] += bs.right[1] * mx + bs.up[1] * my;
+      atom.pos[2] += bs.right[2] * mx + bs.up[2] * my;
+      atom.pos[0] = clamp(atom.pos[0], -8, 8);
+      atom.pos[1] = clamp(atom.pos[1], -8, 8);
+      atom.pos[2] = clamp(atom.pos[2], -8, 8);
+      state.lastInput = Date.now();
+      return;
+    }
+    if(!drag.on) return;
+    var dx2 = ev.clientX - drag.x, dy2 = ev.clientY - drag.y;
+    drag.x = ev.clientX;
+    drag.y = ev.clientY;
+    if(state.free){
+      state.cam.yaw += dx2 * 0.005;
+      state.cam.pitch = clamp(state.cam.pitch - dy2 * 0.005, -1.45, 1.45);
+    } else {
+      state.yaw += dx2 * 0.007;
+      state.pitch = clamp(state.pitch + dy2 * 0.007, -1.45, 1.45);
+    }
+    state.lastInput = Date.now();
+  });
+
+  function endDrag(){
+    drag.on = false;
+    state.dragging = false;
+    state.dragAtom = -1;
+    state.lastInput = Date.now();
+  }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", function(){ if(drag.on || state.dragAtom >= 0) endDrag(); });
+
+  canvas.addEventListener("wheel", function(ev){
+    ev.preventDefault();
+    if(state.free){
+      var cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+      var cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+      var step = -ev.deltaY * 0.02;
+      state.cam.pos[0] += sy*cp*step;
+      state.cam.pos[1] += sp*step;
+      state.cam.pos[2] += -cy*cp*step;
+    } else {
+      state.zoom = clamp(state.zoom * Math.exp(-ev.deltaY * 0.0012), 0.55, 3.2);
+    }
+    state.lastInput = Date.now();
+  }, { passive: false });
+
+  function moveCamera(dt){
+    var k = state.keys;
+    var spd = (k["shift"] ? 12 : 4) * dt;
+    var cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+    var cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+    var fx = sy*cp, fy = sp, fz = -cy*cp;
+    var rx = cy, ry = 0, rz = sy;
+    var ux = ry*fz - rz*fy, uy = rz*fx - rx*fz, uz = rx*fy - ry*fx;
+    var p = state.cam.pos;
+    if(k["w"]){ p[0]+=fx*spd; p[1]+=fy*spd; p[2]+=fz*spd; }
+    if(k["s"]){ p[0]-=fx*spd; p[1]-=fy*spd; p[2]-=fz*spd; }
+    if(k["d"]){ p[0]+=rx*spd; p[1]+=ry*spd; p[2]+=rz*spd; }
+    if(k["a"]){ p[0]-=rx*spd; p[1]-=ry*spd; p[2]-=rz*spd; }
+    if(k["e"]){ p[0]+=ux*spd; p[1]+=uy*spd; p[2]+=uz*spd; }
+    if(k["q"]){ p[0]-=ux*spd; p[1]-=uy*spd; p[2]-=uz*spd; }
+    var r = Math.hypot(p[0], p[1], p[2]);
+    if(r > 60){ p[0]*=60/r; p[1]*=60/r; p[2]*=60/r; }
+  }
+
+  function resetFree(){
+    var v = makeView();
+    state.cam.pos = [0, 0, v.D];
+    state.cam.yaw = 0;
+    state.cam.pitch = 0;
+  }
+
+  function toggleFreeCam(){
+    state.free = !state.free;
+    camBtn.textContent = state.free ? "Orbit camera" : "Free camera";
+    document.getElementById("pad").classList.toggle("on", state.free);
+    if(state.free){
+      resetFree();
+      state.auto = false;
+      hint.textContent = "WASD move · Q/E down/up · drag look · Shift boost · R reset";
+    } else {
+      state.auto = true;
+      state.lastInput = Date.now();
+      hint.textContent = "Click an atom and drag to move it · drag empty space to orbit · scroll to zoom";
+    }
+  }
+
+  document.getElementById("add").addEventListener("click", addAtom);
+  document.getElementById("apply").addEventListener("click", applyArrangement);
+  document.getElementById("clear").addEventListener("click", clearAtoms);
+  camBtn.addEventListener("click", toggleFreeCam);
+  elSelect.addEventListener("change", updateStats);
+
+  var pad = document.getElementById("pad");
+  var padButtons = pad.querySelectorAll("button");
+  for(var pi = 0; pi < padButtons.length; pi++){
+    (function(b){
+      function on(e){ e.preventDefault(); state.keys[b.getAttribute("data-k")] = true; }
+      function off(){ state.keys[b.getAttribute("data-k")] = false; }
+      b.addEventListener("pointerdown", on);
+      b.addEventListener("pointerup", off);
+      b.addEventListener("pointerleave", off);
+      b.addEventListener("pointercancel", off);
+    })(padButtons[pi]);
+  }
+
+  window.addEventListener("keydown", function(ev){
+    var k = ev.key.toLowerCase();
+    if(k === "f"){ toggleFreeCam(); return; }
+    if(!state.free) return;
+    if(k === "r"){ resetFree(); return; }
+    if(k === "w" || k === "a" || k === "s" || k === "d" || k === "q" || k === "e"){
+      ev.preventDefault();
+      state.keys[k] = true;
+    }
+    if(k === "shift") state.keys.shift = true;
+  });
+  window.addEventListener("keyup", function(ev){
+    state.keys[ev.key.toLowerCase()] = false;
+  });
+
+  window.addEventListener("resize", function(){ resize(); });
+
+  var raf = 0, lastT = 0;
+  function loop(ts){
+    var dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
+    lastT = ts;
+    if(state.free){
+      moveCamera(dt);
+    } else if(state.auto && !state.dragging && state.dragAtom < 0){
+      state.yaw += dt * 0.2;
+    } else if(!state.dragging && state.dragAtom < 0 && Date.now() - state.lastInput > 3000){
+      state.auto = true;
+    }
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+
+  resize();
+  updateStats();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

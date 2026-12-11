@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particle Accelerator · 3D Chamber</title>
+<style>
+  :root{
+    --bg:#0b0b0b;
+    --line:#2a2a2a;
+    --muted:#9a9a9a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    background:var(--bg);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+    font-size:15px;overflow:hidden;
+  }
+  #scene{position:fixed;inset:0;display:block;width:100%;height:100%;
+    touch-action:none;cursor:grab;background:#0b0b0b}
+  #scene:active{cursor:grabbing}
+
+  .hud{position:fixed;top:0;left:0;padding:16px 18px;z-index:5;pointer-events:none}
+  .hud a{
+    pointer-events:auto;color:#fff;text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:#111;padding:6px 12px;display:inline-block;
+  }
+  .hud a:hover{background:#1c1c1c}
+  .hud h1{margin:14px 0 0;font-size:18px;font-weight:600}
+  .hud p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+  .hud .readout{margin-top:8px;font-size:12px;color:#ddd;font-variant-numeric:tabular-nums}
+
+  .hint{
+    position:fixed;right:16px;top:16px;z-index:5;font-size:11.5px;color:var(--muted);
+    pointer-events:none;
+  }
+  .cam-btn{
+    position:fixed;right:16px;top:38px;z-index:6;
+    background:#161616;border:1px solid var(--line);color:#fff;
+    font:inherit;font-size:12px;padding:6px 10px;cursor:pointer;border-radius:0;
+  }
+  .cam-btn:hover{background:#222}
+
+  .pad{position:fixed;right:12px;top:50%;transform:translateY(-50%);z-index:7;
+    display:none;grid-template-columns:repeat(3,38px);grid-auto-rows:38px;gap:4px}
+  .pad.on{display:grid}
+  .pad button{background:#161616;border:1px solid var(--line);color:#fff;font:inherit;
+    font-size:14px;cursor:pointer;border-radius:0;touch-action:none}
+  .pad button:nth-child(1){grid-column:2;grid-row:1}
+  .pad button:nth-child(2){grid-column:1;grid-row:2}
+  .pad button:nth-child(3){grid-column:2;grid-row:2}
+  .pad button:nth-child(4){grid-column:3;grid-row:2}
+  .pad button:nth-child(5){grid-column:1;grid-row:3}
+  .pad button:nth-child(6){grid-column:3;grid-row:3}
+
+  @media (max-width:720px){
+    .pad{top:44%;grid-template-columns:repeat(3,34px);grid-auto-rows:34px}
+  }
+
+  .controls{
+    position:fixed;left:0;right:0;bottom:0;z-index:5;
+    background:#0f0f0f;border-top:1px solid var(--line);
+    padding:12px 18px 14px;
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 26px;
+  }
+  .controls .fld{display:block;font-size:12px;color:var(--muted)}
+  .controls .fld b{float:right;color:#fff;font-weight:500}
+  .controls input[type=range]{width:100%;margin:6px 0 0;accent-color:#fff;display:block}
+
+  @media (max-width:720px){
+    .controls{grid-template-columns:1fr;gap:7px}
+    .hint{display:none}
+    .hud h1{font-size:16px}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="hud">
+  <a href="bohr-periodic-table.html">← Periodic table</a>
+  <h1>Particle accelerator · vacuum chamber</h1>
+  <p>Two counter-rotating beams accelerate inside a vacuum tube and collide.</p>
+  <div class="readout" id="readout">Energy 0.0 TeV · Collisions 0</div>
+</div>
+<div class="hint" id="hint">Drag to orbit · scroll to zoom</div>
+<button id="cam-toggle" class="cam-btn" type="button">Free camera</button>
+<div class="pad" id="pad">
+  <button type="button" data-k="w" aria-label="Forward">▲</button>
+  <button type="button" data-k="a" aria-label="Left">◀</button>
+  <button type="button" data-k="s" aria-label="Back">▼</button>
+  <button type="button" data-k="d" aria-label="Right">▶</button>
+  <button type="button" data-k="q" aria-label="Down">Q</button>
+  <button type="button" data-k="e" aria-label="Up">E</button>
+</div>
+
+<div class="controls">
+  <label class="fld">Beam energy <b id="energy-v">1.00×</b>
+    <input id="energy" type="range" min="0.3" max="2" step="0.05" value="1" aria-label="Beam energy">
+  </label>
+  <label class="fld">Bunches per beam <b id="bunches-v">3</b>
+    <input id="bunches" type="range" min="1" max="6" step="1" value="3" aria-label="Bunches per beam">
+  </label>
+  <label class="fld">Particles per bunch <b id="pb-v">6</b>
+    <input id="pb" type="range" min="1" max="10" step="1" value="6" aria-label="Particles per bunch">
+  </label>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var canvas = document.getElementById("scene");
+  var ctx = canvas.getContext("2d");
+  var energyEl = document.getElementById("energy");
+  var bunchesEl = document.getElementById("bunches");
+  var pbEl = document.getElementById("pb");
+  var energyV = document.getElementById("energy-v");
+  var bunchesV = document.getElementById("bunches-v");
+  var pbV = document.getElementById("pb-v");
+  var readout = document.getElementById("readout");
+  var hint = document.getElementById("hint");
+
+  var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  var W = 0, H = 0;
+
+  var FOV = 40 * Math.PI / 180;
+  var RING_R = 8.5;
+  var WORLD_R = 17;
+  var HALF = 14;
+  var FLOOR_Z = -3.5;
+  var CEIL_Z = 5.5;
+
+  var P = { energy: 1, bunches: 3, pb: 6 };
+
+  var state = {
+    yaw: 0.5, pitch: -0.72, zoom: 1,
+    auto: true, dragging: false, lastInput: 0,
+    omega: 0.35, cooldown: 0, collisions: 0, time: 0,
+    free: false,
+    cam: { pos: [0, 0, 0], yaw: 0, pitch: 0 },
+    keys: {}
+  };
+
+  var bursts = [];
+  var raf = 0;
+  var lastT = 0;
+
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function rand(a, b){ return a + Math.random() * (b - a); }
+  function wrap(a){
+    while(a > Math.PI) a -= Math.PI * 2;
+    while(a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function readParams(){
+    P.energy = parseFloat(energyEl.value);
+    P.bunches = parseInt(bunchesEl.value, 10);
+    P.pb = parseInt(pbEl.value, 10);
+    energyV.textContent = P.energy.toFixed(2) + "×";
+    bunchesV.textContent = P.bunches;
+    pbV.textContent = P.pb;
+  }
+
+  function makeView(){
+    var minD = Math.min(W, H);
+    var focal = (minD / 2) / Math.tan(FOV / 2);
+    var baseD = WORLD_R * focal / (0.42 * minD);
+    return { focal: focal, D: baseD / state.zoom, cx: W / 2, cy: H / 2 };
+  }
+
+  function freeBasis(){
+    var cy = Math.cos(state.cam.yaw), sy = Math.sin(state.cam.yaw);
+    var cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+    return {
+      f: [cp * cy, cp * sy, sp],
+      r: [-sy, cy, 0],
+      u: [-sp * cy, -sp * sy, cp]
+    };
+  }
+
+  function makeProj(v){
+    if(!state.free){
+      var cy0 = Math.cos(state.yaw), sy0 = Math.sin(state.yaw);
+      var cp0 = Math.cos(state.pitch), sp0 = Math.sin(state.pitch);
+      return function(p){
+        var x1 = p[0] * cy0 - p[1] * sy0;
+        var y1 = p[0] * sy0 + p[1] * cy0;
+        var z1 = p[2];
+        var y2 = y1 * cp0 - z1 * sp0;
+        var z2 = y1 * sp0 + z1 * cp0;
+        var depth = v.D - z2;
+        if(depth <= 0.2) return null;
+        var f = v.focal / depth;
+        return { x: Math.max(-4000, Math.min(4000, v.cx + x1 * f)), y: Math.max(-4000, Math.min(4000, v.cy - y2 * f)), d: depth };
+      };
+    }
+    var b = freeBasis();
+    var fx = b.f[0], fy = b.f[1], fz = b.f[2];
+    var rx = b.r[0], ry = b.r[1], rz = b.r[2];
+    var ux = b.u[0], uy = b.u[1], uz = b.u[2];
+    return function(p){
+      var qx = p[0]-state.cam.pos[0], qy = p[1]-state.cam.pos[1], qz = p[2]-state.cam.pos[2];
+      var depth = qx*fx + qy*fy + qz*fz;
+      if(depth <= 0.2) return null;
+      var xc = qx*rx + qy*ry + qz*rz;
+      var yc = qx*ux + qy*uy + qz*uz;
+      return { x: Math.max(-4000, Math.min(4000, v.cx + v.focal*xc/depth)), y: Math.max(-4000, Math.min(4000, v.cy - v.focal*yc/depth)), d: depth };
+    };
+  }
+
+  function resize(){
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function quad(proj, pts, fill, stroke){
+    var p = [], i, q;
+    for(i = 0; i < 4; i++){
+      q = proj(pts[i]);
+      if(!q) return;
+      p.push(q);
+    }
+    ctx.beginPath();
+    ctx.moveTo(p[0].x, p[0].y);
+    for(i = 1; i < 4; i++) ctx.lineTo(p[i].x, p[i].y);
+    ctx.closePath();
+    if(fill){ ctx.fillStyle = fill; ctx.fill(); }
+    if(stroke){ ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+
+  function line3(proj, a, b, style){
+    var p = proj(a), q = proj(b);
+    if(!p || !q) return;
+    ctx.strokeStyle = style;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+  }
+
+  function drawRoom(proj){
+    var step = 3.5;
+    var x, y, z, alt, i;
+    var edge = "#cfcfcf";
+
+    for(x = -HALF; x < HALF - 1e-6; x += step){
+      for(y = -HALF; y < HALF - 1e-6; y += step){
+        alt = ((Math.round((x + HALF) / step) + Math.round((y + HALF) / step)) & 1) === 0;
+        quad(proj, [[x,y,CEIL_Z],[x+step,y,CEIL_Z],[x+step,y+step,CEIL_Z],[x,y+step,CEIL_Z]],
+          alt ? "#f4f4f4" : "#ededed", "#d9d9d9");
+      }
+    }
+
+    for(x = -HALF; x < HALF - 1e-6; x += step){
+      for(y = -HALF; y < HALF - 1e-6; y += step){
+        alt = ((Math.round((x + HALF) / step) + Math.round((y + HALF) / step)) & 1) === 0;
+        quad(proj, [[x,y,FLOOR_Z],[x+step,y,FLOOR_Z],[x+step,y+step,FLOOR_Z],[x,y+step,FLOOR_Z]],
+          alt ? "#dcdcdc" : "#d2d2d2", "#bcbcbc");
+      }
+    }
+
+    for(y = -HALF; y < HALF - 1e-6; y += step){
+      for(z = FLOOR_Z; z < CEIL_Z - 1e-6; z += step){
+        alt = ((Math.round((y + HALF) / step) + Math.round((z - FLOOR_Z) / step)) & 1) === 0;
+        quad(proj, [[-HALF,y,z],[-HALF,y+step,z],[-HALF,y+step,z+step],[-HALF,y,z+step]],
+          alt ? "#e9e9e9" : "#e3e3e3", edge);
+        quad(proj, [[HALF,y,z],[HALF,y+step,z],[HALF,y+step,z+step],[HALF,y,z+step]],
+          alt ? "#e5e5e5" : "#dfdfdf", edge);
+      }
+    }
+
+    for(x = -HALF; x < HALF - 1e-6; x += step){
+      for(z = FLOOR_Z; z < CEIL_Z - 1e-6; z += step){
+        alt = ((Math.round((x + HALF) / step) + Math.round((z - FLOOR_Z) / step)) & 1) === 0;
+        quad(proj, [[x,-HALF,z],[x+step,-HALF,z],[x+step,-HALF,z+step],[x,-HALF,z+step]],
+          alt ? "#ededed" : "#e7e7e7", edge);
+        quad(proj, [[x,HALF,z],[x+step,HALF,z],[x+step,HALF,z+step],[x,HALF,z+step]],
+          alt ? "#e1e1e1" : "#dbdbdb", edge);
+      }
+    }
+
+    var lamps = [[-7,-5],[1,-5],[-7,2],[1,2]];
+    for(i = 0; i < lamps.length; i++){
+      var lx = lamps[i][0], ly = lamps[i][1];
+      quad(proj, [[lx,ly,CEIL_Z-0.02],[lx+4,ly,CEIL_Z-0.02],[lx+4,ly+3,CEIL_Z-0.02],[lx,ly+3,CEIL_Z-0.02]], "#ffffff", "#d0d0d0");
+    }
+  }
+
+  function ringPoint(angle, radius, z){
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius, z || 0];
+  }
+
+  function drawTube(proj){
+    var segs = 96;
+    var inner = RING_R - 0.7;
+    var outer = RING_R + 0.7;
+    var i, a, io, oo;
+
+    ctx.beginPath();
+    for(i = 0; i <= segs; i++){
+      a = i / segs * Math.PI * 2;
+      io = proj(ringPoint(a, outer, 0));
+      if(!io){ ctx.beginPath(); continue; }
+      if(i === 0) ctx.moveTo(io.x, io.y);
+      else ctx.lineTo(io.x, io.y);
+    }
+    for(i = segs; i >= 0; i--){
+      a = i / segs * Math.PI * 2;
+      oo = proj(ringPoint(a, inner, 0));
+      if(!oo) continue;
+      ctx.lineTo(oo.x, oo.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(214,224,232,0.45)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(108,120,132,0.85)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    for(i = 0; i <= segs; i++){
+      a = i / segs * Math.PI * 2;
+      var p0 = proj(ringPoint(a, inner, 0));
+      var p1 = proj(ringPoint(a, outer, 0));
+      if(!p0 || !p1) continue;
+      if(i % 2 === 0){
+        ctx.strokeStyle = "rgba(255,255,255,0.18)";
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+    }
+
+    var magnets = 24;
+    for(i = 0; i < magnets; i++){
+      var ang = i / magnets * Math.PI * 2;
+      var mi = proj(ringPoint(ang, RING_R + 0.75, 0));
+      var mo = proj(ringPoint(ang, RING_R + 1.5, 0));
+      if(!mi || !mo) continue;
+      ctx.strokeStyle = "rgba(90,100,112,0.7)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(mi.x, mi.y);
+      ctx.lineTo(mo.x, mo.y);
+      ctx.stroke();
+    }
+  }
+
+  function spawnBurst(angle){
+    state.collisions++;
+  }
+
+  function step(dt){
+    state.time += dt;
+    var target = 0.35 + 1.65 * P.energy;
+    state.omega += (target - state.omega) * Math.min(1, dt * 0.8);
+
+    var n = P.bunches;
+    var baseA = state.omega * state.time;
+    var baseB = -state.omega * state.time;
+
+    if(state.cooldown > 0) state.cooldown -= dt;
+
+    if(state.cooldown <= 0){
+      for(var i = 0; i < n; i++){
+        var a = baseA + i * Math.PI * 2 / n;
+        for(var j = 0; j < n; j++){
+          var b = baseB + j * Math.PI * 2 / n;
+          if(Math.abs(wrap(a - b)) < 0.05){
+            spawnBurst(a);
+            state.cooldown = 0.22;
+            i = n;
+            break;
+          }
+        }
+      }
+    }
+
+    for(var k = bursts.length - 1; k >= 0; k--){
+      var bu = bursts[k];
+      bu.life -= dt;
+      if(bu.life <= 0){ bursts.splice(k, 1); continue; }
+      for(var q = 0; q < bu.parts.length; q++){
+        var pt = bu.parts[q];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.z += pt.vz * dt;
+      }
+    }
+  }
+
+  function drawBeam(proj, direction, color, offsetPhase){
+    var n = P.bunches;
+    var per = P.pb;
+    var base = direction > 0 ? state.omega * state.time : -state.omega * state.time;
+
+    for(var i = 0; i < n; i++){
+      var bunchAng = base + offsetPhase + i * Math.PI * 2 / n;
+
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      var steps = 8;
+      for(var s = 0; s <= steps; s++){
+        var ta = bunchAng - direction * (s / steps) * 0.22;
+        var tp = proj(ringPoint(ta, RING_R, 0));
+        if(!tp) continue;
+        if(s === 0) ctx.moveTo(tp.x, tp.y);
+        else ctx.lineTo(tp.x, tp.y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      for(var j = 0; j < per; j++){
+        var da = (j - (per - 1) / 2) * 0.018;
+        var dr = (((j * 37) % 7) / 7 - 0.5) * 0.16;
+        var dz = (((j * 53) % 7) / 7 - 0.5) * 0.16;
+        var pp = proj(ringPoint(bunchAng + da, RING_R + dr, dz));
+        if(!pp) continue;
+        var rad = clamp(90 / pp.d, 1.4, 3.0);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pp.x, pp.y, rad, 0, 6.2832);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawBursts(proj){
+    for(var i = 0; i < bursts.length; i++){
+      var bu = bursts[i];
+      var a = Math.max(0, bu.life / bu.max);
+      for(var j = 0; j < bu.parts.length; j++){
+        var pt = bu.parts[j];
+        var p0 = proj([pt.x, pt.y, pt.z]);
+        var p1 = proj([pt.x - pt.vx * 0.025, pt.y - pt.vy * 0.025, pt.z - pt.vz * 0.025]);
+        if(!p0 || !p1) continue;
+        ctx.strokeStyle = "rgba(30,34,40," + (a * 0.85).toFixed(3) + ")";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+      var c = proj([bu.x, bu.y, bu.z]);
+      if(c){
+        var rr = (1 - a) * 3.2;
+        ctx.strokeStyle = "rgba(30,34,40," + (a * 0.45).toFixed(3) + ")";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for(var s = 0; s <= 28; s++){
+          var ang = s / 28 * Math.PI * 2;
+          var wp = proj([bu.x + Math.cos(ang) * rr, bu.y + Math.sin(ang) * rr, 0]);
+          if(!wp) continue;
+          if(s === 0) ctx.moveTo(wp.x, wp.y);
+          else ctx.lineTo(wp.x, wp.y);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+
+  function render(){
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#0b0b0b";
+    ctx.fillRect(0, 0, W, H);
+
+    var v = makeView();
+    var proj = makeProj(v);
+    drawRoom(proj);
+    drawTube(proj);
+    drawBeam(proj, 1, "#2f6fd0", 0);
+    drawBeam(proj, -1, "#d47a1e", 0);
+  }
+
+  function updateReadout(){
+    var tev = (state.omega / 2.0) * 13 * P.energy;
+    readout.textContent = "Energy " + tev.toFixed(1) + " TeV · Collisions " + state.collisions;
+  }
+
+  function moveCamera(dt){
+    var k = state.keys;
+    var spd = (k["shift"] ? 16 : 5) * dt;
+    var b = freeBasis();
+    var p = state.cam.pos;
+    if(k["w"]){ p[0]+=b.f[0]*spd; p[1]+=b.f[1]*spd; p[2]+=b.f[2]*spd; }
+    if(k["s"]){ p[0]-=b.f[0]*spd; p[1]-=b.f[1]*spd; p[2]-=b.f[2]*spd; }
+    if(k["d"]){ p[0]+=b.r[0]*spd; p[1]+=b.r[1]*spd; p[2]+=b.r[2]*spd; }
+    if(k["a"]){ p[0]-=b.r[0]*spd; p[1]-=b.r[1]*spd; p[2]-=b.r[2]*spd; }
+    if(k["e"]){ p[0]+=b.u[0]*spd; p[1]+=b.u[1]*spd; p[2]+=b.u[2]*spd; }
+    if(k["q"]){ p[0]-=b.u[0]*spd; p[1]-=b.u[1]*spd; p[2]-=b.u[2]*spd; }
+    p[0] = clamp(p[0], -13, 13);
+    p[1] = clamp(p[1], -13, 13);
+    p[2] = clamp(p[2], FLOOR_Z + 1.2, CEIL_Z - 1.2);
+  }
+
+  function resetFree(){
+    state.cam.pos = [-11, -11, 4];
+    state.cam.yaw = 0.785;
+    state.cam.pitch = -0.25;
+  }
+
+  function toggleFreeCam(){
+    state.free = !state.free;
+    var btn = document.getElementById("cam-toggle");
+    btn.textContent = state.free ? "Orbit camera" : "Free camera";
+    document.getElementById("pad").classList.toggle("on", state.free);
+    if(state.free){
+      resetFree();
+      state.auto = false;
+      hint.textContent = "WASD move · Q/E down/up · drag look · Shift boost · R reset";
+    } else {
+      state.auto = true;
+      state.lastInput = Date.now();
+      hint.textContent = "Drag to orbit · scroll to zoom";
+    }
+  }
+
+  function loop(ts){
+    var dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 0.016;
+    lastT = ts;
+
+    if(state.free){
+      moveCamera(dt);
+    } else if(state.auto && !state.dragging){
+      state.yaw += dt * 0.16;
+    } else if(!state.dragging && Date.now() - state.lastInput > 3000){
+      state.auto = true;
+    }
+
+    step(dt);
+    render();
+    updateReadout();
+    raf = requestAnimationFrame(loop);
+  }
+
+  var drag = { on: false, x: 0, y: 0 };
+  canvas.addEventListener("pointerdown", function(ev){
+    drag.on = true; drag.x = ev.clientX; drag.y = ev.clientY;
+    state.dragging = true; state.auto = false; state.lastInput = Date.now();
+    if(canvas.setPointerCapture){ try{ canvas.setPointerCapture(ev.pointerId); }catch(e){} }
+  });
+  canvas.addEventListener("pointermove", function(ev){
+    if(!drag.on) return;
+    var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    if(state.free){
+      state.cam.yaw += dx * 0.005;
+      state.cam.pitch = clamp(state.cam.pitch - dy * 0.005, -1.45, 1.45);
+    } else {
+      state.yaw += dx * 0.007;
+      state.pitch = clamp(state.pitch + dy * 0.007, -1.45, 1.45);
+    }
+    state.lastInput = Date.now();
+  });
+  function endDrag(){ drag.on = false; state.dragging = false; state.lastInput = Date.now(); }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", function(){ if(drag.on) endDrag(); });
+
+  canvas.addEventListener("wheel", function(ev){
+    ev.preventDefault();
+    if(state.free){
+      var b = freeBasis();
+      var stepZ = -ev.deltaY * 0.02;
+      state.cam.pos[0] += b.f[0] * stepZ;
+      state.cam.pos[1] += b.f[1] * stepZ;
+      state.cam.pos[2] += b.f[2] * stepZ;
+      state.cam.pos[0] = clamp(state.cam.pos[0], -13, 13);
+      state.cam.pos[1] = clamp(state.cam.pos[1], -13, 13);
+      state.cam.pos[2] = clamp(state.cam.pos[2], FLOOR_Z + 1.2, CEIL_Z - 1.2);
+    } else {
+      state.zoom = clamp(state.zoom * Math.exp(-ev.deltaY * 0.0012), 0.55, 3.2);
+    }
+    state.lastInput = Date.now();
+  }, { passive: false });
+
+  document.getElementById("cam-toggle").addEventListener("click", toggleFreeCam);
+
+  var pad = document.getElementById("pad");
+  var padButtons = pad.querySelectorAll("button");
+  for(var pi = 0; pi < padButtons.length; pi++){
+    (function(b){
+      function on(e){ e.preventDefault(); state.keys[b.getAttribute("data-k")] = true; }
+      function off(){ state.keys[b.getAttribute("data-k")] = false; }
+      b.addEventListener("pointerdown", on);
+      b.addEventListener("pointerup", off);
+      b.addEventListener("pointerleave", off);
+      b.addEventListener("pointercancel", off);
+    })(padButtons[pi]);
+  }
+
+  window.addEventListener("keydown", function(ev){
+    var k = ev.key.toLowerCase();
+    if(k === "f"){ toggleFreeCam(); return; }
+    if(!state.free) return;
+    if(k === "r"){ resetFree(); return; }
+    if(k === "w" || k === "a" || k === "s" || k === "d" || k === "q" || k === "e"){
+      ev.preventDefault();
+      state.keys[k] = true;
+    }
+    if(k === "shift") state.keys.shift = true;
+  });
+  window.addEventListener("keyup", function(ev){
+    state.keys[ev.key.toLowerCase()] = false;
+  });
+
+  window.addEventListener("resize", function(){ resize(); });
+
+  energyEl.addEventListener("input", readParams);
+  bunchesEl.addEventListener("input", readParams);
+  pbEl.addEventListener("input", readParams);
+
+  readParams();
+  resize();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
