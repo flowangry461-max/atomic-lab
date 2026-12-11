@@ -30,7 +30,7 @@
 
   .grid{
     display:grid;
-    grid-template-columns:270px minmax(280px, 1fr) 340px;
+    grid-template-columns:270px minmax(280px, 1fr) 380px;
     gap:14px;padding:14px 16px 28px;
     align-items:stretch;
   }
@@ -94,6 +94,9 @@
   .tags{display:flex;flex-wrap:wrap;gap:5px}
   .tags span{border:1px solid var(--line);padding:2px 7px;font-size:11px;color:#ddd}
   .conf{font-size:11.5px;color:var(--muted)}
+  .mech{display:grid;gap:6px}
+  .mech .line{font-size:12.5px;line-height:1.5;color:#dcdcdc}
+  .mech b{color:#fff;font-weight:500}
 
   @media (max-width:980px){
     .grid{grid-template-columns:1fr}
@@ -824,60 +827,171 @@
     };
   }
 
-  function effectText(region, det, d, sev){
-    switch(region){
-      case "brain":
-        if(det.heavy > 0.45) return sev + " heavy-metal neurotoxicity risk.";
-        if(det.volatile > 0.5) return sev + " volatile compound reaches the brain quickly.";
-        if(det.ring > 0.5) return sev + " stable ring crosses into the brain.";
-        return sev + " alters neurotransmitter signalling.";
-      case "heart":
-        if(det.ionic > 0.5) return sev + " electrolyte imbalance disturbs heart rhythm.";
-        if(det.oxidizer > 0.5) return sev + " oxidative stress can affect heart muscle.";
-        if(det.radio > 0.5) return sev + " radiation affects rapidly dividing tissue.";
-        return sev + " alters heart rate and rhythm.";
-      case "lungs":
-        if(det.particle > 0.55) return sev + " particles deposit in the airways.";
-        if(det.corrosive > 0.5) return sev + " corrosive to airway tissue.";
-        if(det.volatile > 0.4) return sev + " volatile irritant affects breathing.";
-        return sev + " airway irritation.";
-      case "liver":
-        if(det.ring > 0.5) return sev + " stable ring is slowly metabolised.";
-        if(det.heavy > 0.4) return sev + " heavy metal accumulates in the liver.";
-        if(det.burden > 0.5) return sev + " large molecule burdens liver clearance.";
-        return sev + " reactive groups stress the liver.";
-      case "kidneys":
-        if(det.heavy > 0.45) return sev + " heavy metal damages the kidneys.";
-        if(det.particle > 0.5) return sev + " aggregates burden kidney filtration.";
-        if(det.ionic > 0.4) return sev + " alters electrolyte handling.";
-        return sev + " excreted by the kidneys.";
-      case "gut":
-        if(det.corrosive > 0.5) return sev + " corrosive to the digestive lining.";
-        if(det.ionic > 0.4) return sev + " salt irritates the gut.";
-        return sev + " reactive groups irritate the stomach.";
-      case "skin":
-        if(det.corrosive > 0.5) return sev + " corrosive and irritant to skin.";
-        if(det.oxidizer > 0.5) return sev + " oxidising damage to skin.";
-        return sev + " skin irritation.";
-      case "muscles":
-        if(det.ionic > 0.4) return sev + " affects muscle electrolyte balance.";
-        return sev + " can alter neuromuscular signalling.";
-      case "blood":
-        if(det.oxidizer > 0.5) return sev + " reactive species damage blood cells.";
-        if(det.heavy > 0.45) return sev + " binds blood proteins.";
-        if(det.ring > 0.5) return sev + " metabolites circulate for a long time.";
-        return sev + " alters blood chemistry.";
-      case "bones":
-        if(det.radio > 0.5) return sev + " radioactive isotopes deposit in bone.";
-        if(det.bone > 0.5) return sev + " interacts with bone mineral.";
-        return sev + " heavy metals displace calcium in bone.";
-      case "eyes":
-        return sev + " irritates eyes and mucous membranes.";
-      case "reproductive":
-        if(det.radio > 0.5) return sev + " radiation raises reproductive toxicity risk.";
-        return sev + " heavy-metal reproductive toxicity risk.";
+  var CELL_TARGET = {
+    brain:"neurons and glia",
+    heart:"cardiomyocytes",
+    lungs:"airway and alveolar epithelial cells",
+    gut:"intestinal mucosal cells",
+    liver:"hepatocytes",
+    kidneys:"proximal tubule cells",
+    muscles:"skeletal muscle fibres",
+    skin:"keratinocytes",
+    eyes:"corneal epithelial cells",
+    bones:"osteoblasts and marrow cells",
+    reproductive:"germ cells",
+    blood:"erythrocytes and plasma proteins"
+  };
+
+  var REGION_PHRASE = {
+    brain:"the brain", heart:"the heart", lungs:"the lungs", gut:"the gut",
+    liver:"the liver", kidneys:"the kidneys", muscles:"muscle tissue",
+    skin:"the skin", eyes:"the eyes", bones:"bone tissue",
+    reproductive:"the reproductive system", blood:"the blood"
+  };
+
+  var CONSEQUENCE = {
+    brain:"This shifts neuronal excitability and can cause confusion, seizures, depressed consciousness or longer-term cognitive deficits.",
+    heart:"This can prolong the cardiac action potential, trigger arrhythmias and reduce pumping strength.",
+    lungs:"The result is airway inflammation, bronchoconstriction and fluid leakage, so gas exchange falls.",
+    gut:"The mucosa erodes and bleeds, producing pain, vomiting and diarrhoea.",
+    liver:"Hepatocytes swell and leak enzymes; severe injury causes necrosis and jaundice.",
+    kidneys:"Tubular cells die and block the tubules, so filtration drops and acute kidney injury develops.",
+    muscles:"Muscle fibres depolarise and break down, causing cramps, weakness and myoglobin release.",
+    skin:"The barrier breaks down, producing burns, blistering and a risk of secondary infection.",
+    eyes:"The cornea becomes cloudy and the conjunctiva inflamed, which can impair vision.",
+    bones:"Bone matrix weakens and marrow suppression reduces blood cell production.",
+    reproductive:"Damage accumulates in germ cells and fertility falls.",
+    blood:"Red cells lyse or lose oxygen-carrying capacity, causing anaemia or tissue hypoxia."
+  };
+
+  var MECH = {
+    brain: {
+      neuro: "It crosses the blood-brain barrier and partitions into neuronal membranes, altering ion channels and neurotransmitter release.",
+      volatile: "Its volatility lets it reach the brain within minutes, where it depresses or excites neuronal activity.",
+      heavy: "It binds neuronal thiols, impairs mitochondrial respiration and triggers oxidative apoptosis.",
+      oxidizer: "Reactive oxygen species peroxidise neuronal membranes and damage synapses.",
+      ring: "The stable ring accumulates in lipid-rich brain tissue.",
+      reactive: "It forms covalent adducts with neuronal proteins.",
+      ionic: "It disturbs the ion gradient that neurons rely on for signalling."
+    },
+    heart: {
+      ionic: "It shifts the electrolyte gradient across cardiomyocyte membranes, altering the action potential.",
+      oxidizer: "Reactive species oxidise cardiac membranes and impair contraction.",
+      heavy: "The metal binds cardiac enzymes and disrupts mitochondrial energy supply.",
+      radio: "Radiation damages cardiomyocytes and the small vessels that feed them.",
+      reactive: "Covalent adducts impair cardiac protein function.",
+      volatile: "It partitions into heart tissue and can sensitise the myocardium to arrhythmia."
+    },
+    lungs: {
+      oxidizer: "It reacts with airway lining fluid, depleting glutathione and peroxidising epithelial lipids.",
+      corrosive: "It chemically burns the airway mucosa, causing swelling and tissue sloughing.",
+      particle: "Alveolar macrophages engulf the particles and release cytokines and proteases.",
+      volatile: "It diffuses across the alveolar membrane into the blood.",
+      heavy: "Metal particles are taken up by macrophages and epithelial cells, where they bind thiols and impair mitochondria.",
+      ionic: "It draws water into the airways and irritates the mucosa.",
+      reactive: "It forms covalent adducts with airway proteins."
+    },
+    liver: {
+      reactive: "Liver enzymes convert it into reactive metabolites that bind proteins and deplete glutathione.",
+      burden: "Its size slows biliary clearance, so it accumulates in hepatocytes.",
+      ring: "The stable ring escapes rapid metabolism and persists in the liver.",
+      heavy: "The metal accumulates in hepatocytes and damages mitochondria.",
+      oxidizer: "Reactive species peroxidise hepatocyte membranes.",
+      acid: "It acidifies the hepatocyte and denatures enzymes."
+    },
+    kidneys: {
+      heavy: "Proximal tubule cells take up the metal, where it binds thiols and injures mitochondria.",
+      particle: "Aggregates are filtered and can obstruct tubules, provoking an inflammatory response.",
+      ionic: "It changes tubular electrolyte handling and water reabsorption.",
+      oxidizer: "Reactive species injure tubular epithelial cells.",
+      burden: "Its size slows filtration, so it concentrates in the tubules.",
+      radio: "Radiation damages the rapidly dividing tubular cells."
+    },
+    gut: {
+      corrosive: "It chemically burns the mucosa, causing coagulative necrosis.",
+      ionic: "It draws water into the gut and irritates the lining.",
+      reactive: "It forms adducts with mucosal proteins.",
+      oxidizer: "Reactive species damage the mucosal barrier.",
+      acid: "It lowers the local pH and erodes the mucosa."
+    },
+    skin: {
+      corrosive: "It denatures keratin and dissolves the lipid barrier, causing a chemical burn.",
+      oxidizer: "It peroxidises skin lipids and damages keratinocytes.",
+      volatile: "It evaporates and penetrates the lipid barrier.",
+      reactive: "It binds skin proteins and triggers contact dermatitis.",
+      ionic: "It draws water out of the skin and irritates it."
+    },
+    muscles: {
+      ionic: "It disturbs the electrolyte gradient across muscle membranes.",
+      oxidizer: "Reactive species damage muscle membranes.",
+      heavy: "The metal impairs mitochondrial energy production in muscle.",
+      burden: "It accumulates in muscle tissue.",
+      reactive: "Covalent adducts impair contractile proteins."
+    },
+    blood: {
+      oxidizer: "It oxidises haemoglobin and red-cell membranes.",
+      heavy: "The metal binds haemoglobin and plasma proteins.",
+      volatile: "It partitions into red-cell membranes.",
+      ring: "The stable ring binds plasma proteins and circulates for a long time.",
+      radio: "Radiation damages bone-marrow precursors and circulating cells.",
+      reactive: "It forms adducts with plasma proteins."
+    },
+    bones: {
+      heavy: "The metal substitutes for calcium in hydroxyapatite and accumulates for years.",
+      radio: "Radioactive isotopes deposit in bone and irradiate the marrow.",
+      bone: "It interacts with bone mineral and alters remodelling.",
+      burden: "It deposits in bone matrix.",
+      oxidizer: "Reactive species damage osteoblasts."
+    },
+    eyes: {
+      corrosive: "It burns the corneal epithelium and can cause scarring.",
+      volatile: "It dissolves into the tear film and irritates the cornea.",
+      oxidizer: "Reactive species damage corneal proteins.",
+      particle: "Particles lodge under the eyelid and scratch the cornea.",
+      reactive: "It binds corneal proteins."
+    },
+    reproductive: {
+      radio: "Radiation damages germ-cell DNA.",
+      heavy: "The metal accumulates in gonads and impairs germ cells.",
+      ring: "The stable ring persists in fatty tissue and gonads.",
+      oxidizer: "Reactive species damage sperm and egg DNA.",
+      reactive: "Covalent adducts damage germ-cell DNA."
     }
-    return sev + " systemic effect.";
+  };
+
+  function mechanismText(region, det, d, sev){
+    var map = MECH[region] || {};
+    var cands = [];
+    for(var key in map){
+      var score = det[key];
+      if(score === undefined) continue;
+      cands.push({ s:score, t:map[key] });
+    }
+    cands.sort(function(a, b){ return b.s - a.s; });
+    var chosen = [];
+    for(var i = 0; i < cands.length && chosen.length < 2; i++){
+      if(cands[i].s > 0.35) chosen.push(cands[i]);
+    }
+    var parts = [];
+    parts.push("In " + (REGION_PHRASE[region] || region) + ", it reaches " + (CELL_TARGET[region] || "target cells") + ".");
+    for(var j = 0; j < chosen.length; j++) parts.push(chosen[j].t);
+    parts.push(CONSEQUENCE[region] || "This impairs normal tissue function.");
+    return sev + " " + parts.join(" ");
+  }
+
+  function routeOf(det){
+    if(det.particle > 0.5) return "inhalation of particles";
+    if(det.volatile > 0.5) return "inhalation";
+    if(det.corrosive > 0.5 || det.ionic > 0.4) return "ingestion or skin contact";
+    return "ingestion or skin contact";
+  }
+
+  function onsetOf(det){
+    if(det.particle > 0.5) return "years of repeated exposure";
+    if(det.heavy > 0.4 || det.radio > 0.4) return "months to years";
+    if(det.corrosive > 0.5 || det.volatile > 0.5) return "minutes";
+    if(det.oxidizer > 0.5 || det.reactive > 0.5) return "minutes to hours";
+    return "hours to days";
   }
 
   function infer(counts, mode){
@@ -919,14 +1033,19 @@
 
     var effects = [];
     var count = 0;
+    var topNames = [];
     for(var k = 0; k < order.length && count < 7; k++){
       var reg = order[k], score = r[reg];
       if(score < 0.38) continue;
       var sev = score >= 0.7 ? "Strong:" : (score >= 0.52 ? "Moderate:" : "Mild:");
-      effects.push(E(reg, effectText(reg, det, d, sev)));
+      effects.push(E(reg, mechanismText(reg, det, d, sev)));
+      topNames.push(REGION_LABEL[reg] || reg);
       count++;
     }
-    if(!effects.length) effects.push(E("gut", "Mild: no strong organ target predicted."));
+    if(!effects.length){
+      effects.push(E("gut", "Mild: no strong organ target predicted."));
+      topNames.push("no single organ");
+    }
 
     var tagMap = {
       volatile:"volatile", corrosive:"corrosive", oxidizer:"oxidising", heavy:"heavy-metal",
@@ -943,9 +1062,22 @@
     var conf = Math.round(Math.min(0.95, 0.4 + topScore * 0.55) * 100);
 
     var arr = ARRANGE_EFFECTS[mode];
-    var summary = "Local model inference from " + d.n + " atoms and " + d.bonds + " bonds, arranged as a " + arr.label.toLowerCase() + ".";
+    var route = routeOf(det);
+    var onset = onsetOf(det);
+    var metabolism;
+    if(det.ring > 0.5) metabolism = "The ring resists metabolism, so clearance is slow.";
+    else if(det.heavy > 0.4) metabolism = "Metals are not metabolised; they are retained and excreted slowly.";
+    else if(det.reactive > 0.5) metabolism = "Liver enzymes rapidly convert it into reactive intermediates.";
+    else metabolism = "Liver enzymes metabolise it and the products are excreted by the kidneys.";
+    var overall = "After " + route + ", it is carried mainly to " + topNames.slice(0, 3).join(", ") + ". " + metabolism + " Renal excretion dominates; some may leave in bile or exhaled air.";
+    var summary = "Local model predicts injury mainly in " + topNames.slice(0, 3).join(", ") + " after " + route + ".";
     var note = "Descriptor model: 14 molecular features → 13 detectors → 12 organ scores. Runs entirely in the browser; it is not a language model and makes no network requests. Educational estimate, not medical advice.";
-    var extra = '<div class="conf">Model confidence ' + conf + '%</div><div class="tags">' + tagsHtml + "</div>";
+    var extra = '<div class="mech">' +
+      '<div class="line"><b>Likely route:</b> ' + route + '.</div>' +
+      '<div class="line"><b>Onset:</b> ' + onset + '.</div>' +
+      '<div class="line"><b>What would happen:</b> ' + overall + '</div>' +
+      '</div>' +
+      '<div class="conf">Model confidence ' + conf + '%</div><div class="tags">' + tagsHtml + '</div>';
 
     return { effects: effects, summary: summary, note: note, extra: extra };
   }

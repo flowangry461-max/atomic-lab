@@ -10,7 +10,7 @@ Open `index.html` or `bohr-periodic-table.html` in a browser to start.
 - **Black hole** (`black-hole-3d.html`) — Schwarzschild light bending around a pitch-black horizon, a warped 3D gravity grid, and a free camera.
 - **Particle accelerator** (`particle-accelerator.html`) — two counter-rotating beams inside a vacuum tube in a tiled chamber, with beam energy, bunch count and particles-per-bunch controls, plus a free camera.
 - **Molecule / alloy builder** (`molecule-builder.html`) — add any of the 118 elements, choose an arrangement (linear, bent, trigonal, tetrahedral, ring, cluster), drag atoms to reposition them, and see automatic bonds, formula and molecule/alloy classification. Free camera included.
-- **Neurochemistry** (`neurochemistry.html`) — pick a known chemical or build any molecule from atoms. A local descriptor model (molecular features → detectors → organ scores) estimates effects in the browser, and the chosen arrangement significantly changes the prediction. A 3D ball-and-stick view replaces the body model.
+- **Neurochemistry** (`neurochemistry.html`) — pick a known chemical or build any molecule from atoms. A local descriptor model (molecular features → detectors → organ scores) estimates effects in the browser and explains the mechanism: target cells, molecular interaction, tissue damage, likely route and onset. The chosen arrangement significantly changes the prediction. A 3D ball-and-stick view replaces the body model.
 
 ## Controls
 
