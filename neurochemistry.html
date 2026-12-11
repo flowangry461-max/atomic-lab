@@ -91,6 +91,9 @@
   .fx .item .reg{color:var(--accent)}
   .fx .item .txt{color:#dcdcdc}
   .fx .empty{color:var(--muted);font-size:13px}
+  .tags{display:flex;flex-wrap:wrap;gap:5px}
+  .tags span{border:1px solid var(--line);padding:2px 7px;font-size:11px;color:#ddd}
+  .conf{font-size:11.5px;color:var(--muted)}
 
   @media (max-width:980px){
     .grid{grid-template-columns:1fr}
@@ -643,7 +646,12 @@
         if(keys[i] !== "C" && keys[i] !== "H") order.push(keys[i]);
       }
     } else {
-      order = keys;
+      var metals = [], nonMetals = [];
+      for(var k = 0; k < keys.length; k++){
+        if(isMetalZ(SYMBOLS.indexOf(keys[k]) + 1)) metals.push(keys[k]);
+        else nonMetals.push(keys[k]);
+      }
+      order = metals.concat(nonMetals);
     }
     var out = "";
     for(var j = 0; j < order.length; j++){
@@ -684,13 +692,14 @@
     compositionEl.innerHTML = "<b>" + prettyFormula(hillFormula(counts)) + "</b><br><span class=\"muted\">" + parts.join(" · ") + "</span>";
   }
 
-  function showEffects(name, type, summary, effects, note){
+  function showEffects(name, type, summary, effects, note, extra){
     var html = "";
     html += '<div class="name">' + name + "</div>";
     html += '<div class="type">' + type + "</div>";
     html += '<div class="rule"></div>';
     html += '<div class="summary">' + summary + "</div>";
     if(note) html += '<div class="note">' + note + "</div>";
+    if(extra) html += extra;
     html += '<div class="rule"></div>';
     for(var i = 0; i < effects.length; i++){
       html += '<div class="item"><span class="reg">' + (REGION_LABEL[effects[i].r] || effects[i].r) +
@@ -731,6 +740,216 @@
     updateComposition();
   }
 
+  var MASS = {H:1,He:4,Li:7,Be:9,B:10.8,C:12,N:14,O:16,F:19,Ne:20,Na:23,Mg:24.3,Al:27,Si:28,P:31,S:32,Cl:35.5,Ar:40,K:39,Ca:40,Sc:45,Ti:48,V:51,Cr:52,Mn:55,Fe:56,Co:59,Ni:59,Cu:63.5,Zn:65,Ga:70,Ge:73,As:75,Se:79,Br:80,Kr:84,Rb:85,Sr:88,Y:89,Zr:91,Nb:93,Mo:96,Tc:98,Ru:101,Rh:103,Pd:106,Ag:108,Cd:112,In:115,Sn:119,Sb:122,Te:128,I:127,Xe:131,Cs:133,Ba:137,La:139,Ce:140,Pr:141,Nd:144,Pm:145,Sm:150,Eu:152,Gd:157,Tb:159,Dy:163,Ho:165,Er:167,Tm:169,Yb:173,Lu:175,Hf:178,Ta:181,W:184,Re:186,Os:190,Ir:192,Pt:195,Au:197,Hg:201,Tl:204,Pb:207,Bi:209,Po:209,At:210,Rn:222,Fr:223,Ra:226,Ac:227,Th:232,Pa:231,U:238,Np:237,Pu:244,Am:243,Cm:247,Bk:247,Cf:251,Es:252,Fm:257,Md:258,No:259,Lr:262,Rf:267,Db:268,Sg:271,Bh:272,Hs:277,Mt:276,Ds:281,Rg:280,Cn:285,Nh:284,Fl:289,Mc:288,Lv:293,Ts:292,Og:294};
+  var EN = {H:2.2,Li:0.98,Be:1.57,B:2.04,C:2.55,N:3.04,O:3.44,F:3.98,Na:0.93,Mg:1.31,Al:1.61,Si:1.9,P:2.19,S:2.58,Cl:3.16,K:0.82,Ca:1,Sc:1.36,Ti:1.54,V:1.63,Cr:1.66,Mn:1.55,Fe:1.83,Co:1.88,Ni:1.91,Cu:1.9,Zn:1.65,Ga:1.81,Ge:2.01,As:2.18,Se:2.55,Br:2.96,Kr:3,Rb:0.82,Sr:0.95,Y:1.22,Zr:1.33,Nb:1.6,Mo:2.16,Tc:1.9,Ru:2.2,Rh:2.28,Pd:2.2,Ag:1.93,Cd:1.69,In:1.78,Sn:1.96,Sb:2.05,Te:2.1,I:2.66,Xe:2.6,Cs:0.79,Ba:0.89,La:1.1,Ce:1.12,Pr:1.13,Nd:1.14,Sm:1.17,Eu:1.2,Gd:1.2,Tb:1.2,Dy:1.22,Ho:1.23,Er:1.24,Tm:1.25,Yb:1.1,Lu:1.27,Hf:1.3,Ta:1.5,W:2.36,Re:1.9,Os:2.2,Ir:2.2,Pt:2.28,Au:2.54,Hg:2,Tl:1.62,Pb:2.33,Bi:2.02,Po:2,At:2.2,Rn:2.2,Fr:0.7,Ra:0.9,Ac:1.1,Th:1.3,Pa:1.5,U:1.38,Np:1.36,Pu:1.28,Am:1.13,Cm:1.28};
+
+  function massOf(z){ return MASS[SYMBOLS[z - 1]] || z * 2.3; }
+  function enOf(z){
+    var sym = SYMBOLS[z - 1];
+    if(EN[sym] !== undefined) return EN[sym];
+    var c = category(z);
+    if(c === "alkali") return 0.9;
+    if(c === "alkaline") return 1.0;
+    if(c === "transition") return 1.7;
+    if(c === "post") return 1.8;
+    if(c === "metalloid") return 2.0;
+    if(c === "nonmetal") return 2.6;
+    if(c === "halogen") return 3.2;
+    if(c === "noble") return 0;
+    if(c === "lanthanide") return 1.2;
+    return 1.3;
+  }
+  function isMetalZ(z){
+    var c = category(z);
+    return c === "alkali" || c === "alkaline" || c === "transition" ||
+           c === "post" || c === "lanthanide" || c === "actinide";
+  }
+  function clamp01(x){ return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  function sig(x){ return 1 / (1 + Math.exp(-x)); }
+
+  var ARRANGE_BOOST = {
+    linear:{neuro:0.7, gut:0.2, skin:0.2},
+    bent:{corrosive:0.6, lungs:0.4, skin:0.4},
+    trigonal:{neuro:0.5, heart:0.4},
+    tetra:{neuro:0.9},
+    ring:{liver:0.7, blood:0.5, burden:0.3},
+    cluster:{particle:0.8, lungs:0.5, kidneys:0.4}
+  };
+
+  function describeMolecule(counts, mode){
+    var n = 0, mw = 0;
+    var nC = 0, nH = 0, nO = 0, nN = 0, nS = 0, nP = 0, nCa = 0;
+    var hal = 0, metal = 0, heavy = 0, radio = 0, alkali = 0;
+    for(var z = 1; z <= 118; z++){
+      var sym = SYMBOLS[z - 1], c = counts[sym];
+      if(!c) continue;
+      n += c;
+      mw += c * massOf(z);
+      if(sym === "C") nC += c;
+      if(sym === "H") nH += c;
+      if(sym === "O") nO += c;
+      if(sym === "N") nN += c;
+      if(sym === "S") nS += c;
+      if(sym === "P") nP += c;
+      if(sym === "Ca") nCa += c;
+      if(HALOGEN[z]) hal += c;
+      if(isMetalZ(z)) metal += c;
+      if((z >= 78 && z <= 82) || z === 48) heavy += c;
+      if(z >= 84 || (z >= 89 && z <= 103)) radio += c;
+      if(ALKALI[z] || ALKALINE[z]) alkali += c;
+    }
+    var bonds = geometry ? geometry.bonds : [];
+    var atm = geometry ? geometry.atoms : [];
+    var polar = 0, donors = 0;
+    for(var i = 0; i < bonds.length; i++){
+      var a = atm[bonds[i][0]], b = atm[bonds[i][1]];
+      if(Math.abs(enOf(a.z) - enOf(b.z)) > 0.4) polar++;
+      if((a.z === 1 && (b.z === 7 || b.z === 8)) || (b.z === 1 && (a.z === 7 || a.z === 8))) donors++;
+    }
+    var polarity = polar / Math.max(1, bonds.length);
+    var logP = (nC - nO - nN) * 0.45 + hal * 0.25 - donors * 0.35;
+    var oxidizer = clamp01((nO + hal * 0.6 - nC * 0.7 - nH * 0.2) / Math.max(6, n));
+    var corrosive = clamp01((hal * 1.6 + alkali * 2.2) / Math.max(6, n) + ((nS > 0 && nO > 0) ? 0.2 : 0));
+    var volatility = clamp01((1 - mw / 240) * (1 - polarity * 0.7));
+    var ionic = (metal > 0 && hal > 0) ? 1 : 0;
+    var reactive = clamp01(polarity + ((nO + nN + nS + nP) / Math.max(1, n)) * 0.3);
+    var acid = clamp01((nH * nO) / Math.max(1, n) * 0.6);
+    return {
+      n:n, mw:mw, nC:nC, nH:nH, nO:nO, nN:nN, nS:nS, nP:nP, nCa:nCa,
+      hal:hal, metal:metal, heavy:heavy, radio:radio, alkali:alkali, bonds:bonds.length,
+      polarity:polarity, logP:logP, oxidizer:oxidizer, corrosive:corrosive,
+      volatility:volatility, ionic:ionic, reactive:reactive, acid:acid,
+      ring:mode === "ring" ? 1 : 0, particle:mode === "cluster" ? 1 : 0,
+      metalFrac: metal / Math.max(1, n), heavyFrac: heavy / Math.max(1, n)
+    };
+  }
+
+  function effectText(region, det, d, sev){
+    switch(region){
+      case "brain":
+        if(det.heavy > 0.45) return sev + " heavy-metal neurotoxicity risk.";
+        if(det.volatile > 0.5) return sev + " volatile compound reaches the brain quickly.";
+        if(det.ring > 0.5) return sev + " stable ring crosses into the brain.";
+        return sev + " alters neurotransmitter signalling.";
+      case "heart":
+        if(det.ionic > 0.5) return sev + " electrolyte imbalance disturbs heart rhythm.";
+        if(det.oxidizer > 0.5) return sev + " oxidative stress can affect heart muscle.";
+        if(det.radio > 0.5) return sev + " radiation affects rapidly dividing tissue.";
+        return sev + " alters heart rate and rhythm.";
+      case "lungs":
+        if(det.particle > 0.55) return sev + " particles deposit in the airways.";
+        if(det.corrosive > 0.5) return sev + " corrosive to airway tissue.";
+        if(det.volatile > 0.4) return sev + " volatile irritant affects breathing.";
+        return sev + " airway irritation.";
+      case "liver":
+        if(det.ring > 0.5) return sev + " stable ring is slowly metabolised.";
+        if(det.heavy > 0.4) return sev + " heavy metal accumulates in the liver.";
+        if(det.burden > 0.5) return sev + " large molecule burdens liver clearance.";
+        return sev + " reactive groups stress the liver.";
+      case "kidneys":
+        if(det.heavy > 0.45) return sev + " heavy metal damages the kidneys.";
+        if(det.particle > 0.5) return sev + " aggregates burden kidney filtration.";
+        if(det.ionic > 0.4) return sev + " alters electrolyte handling.";
+        return sev + " excreted by the kidneys.";
+      case "gut":
+        if(det.corrosive > 0.5) return sev + " corrosive to the digestive lining.";
+        if(det.ionic > 0.4) return sev + " salt irritates the gut.";
+        return sev + " reactive groups irritate the stomach.";
+      case "skin":
+        if(det.corrosive > 0.5) return sev + " corrosive and irritant to skin.";
+        if(det.oxidizer > 0.5) return sev + " oxidising damage to skin.";
+        return sev + " skin irritation.";
+      case "muscles":
+        if(det.ionic > 0.4) return sev + " affects muscle electrolyte balance.";
+        return sev + " can alter neuromuscular signalling.";
+      case "blood":
+        if(det.oxidizer > 0.5) return sev + " reactive species damage blood cells.";
+        if(det.heavy > 0.45) return sev + " binds blood proteins.";
+        if(det.ring > 0.5) return sev + " metabolites circulate for a long time.";
+        return sev + " alters blood chemistry.";
+      case "bones":
+        if(det.radio > 0.5) return sev + " radioactive isotopes deposit in bone.";
+        if(det.bone > 0.5) return sev + " interacts with bone mineral.";
+        return sev + " heavy metals displace calcium in bone.";
+      case "eyes":
+        return sev + " irritates eyes and mucous membranes.";
+      case "reproductive":
+        if(det.radio > 0.5) return sev + " radiation raises reproductive toxicity risk.";
+        return sev + " heavy-metal reproductive toxicity risk.";
+    }
+    return sev + " systemic effect.";
+  }
+
+  function infer(counts, mode){
+    var d = describeMolecule(counts, mode);
+    var det = {};
+    det.volatile = sig(d.volatility * 3 - 1.6);
+    det.neuro = sig(d.logP * 0.8 + d.nN * 0.2 + d.heavyFrac * 6 + (d.radio > 0 ? 1.2 : 0) - 1.1);
+    det.corrosive = sig(d.corrosive * 3 - 1.0);
+    det.oxidizer = sig(d.oxidizer * 3 - 1.0);
+    det.heavy = sig(d.heavyFrac * 8 - 1.2);
+    det.radio = d.radio > 0 ? 1 : 0;
+    det.ionic = sig(d.ionic * 2 + d.metalFrac * 2 - 1.2);
+    det.particle = sig(d.particle * 2.5 + (d.n > 60 ? 0.6 : 0) - 1.0);
+    det.reactive = sig(d.polarity * 2 + d.reactive * 1.2 - 1.1);
+    det.burden = sig(d.mw / 320 + d.n / 90 - 1.1);
+    det.ring = d.ring;
+    det.bone = (d.nCa > 0 || d.nP > 0) ? 1 : 0;
+
+    var boost = ARRANGE_BOOST[mode] || {};
+    for(var key in boost) det[key] = (det[key] || 0) + boost[key];
+
+    var r = {};
+    r.brain = sig(det.neuro * 2.0 + det.volatile * 0.7 + det.heavy * 1.0 + det.ring * 0.3 - 1.3);
+    r.heart = sig(det.ionic * 1.3 + det.neuro * 0.6 + det.oxidizer * 0.5 + det.radio * 0.9 - 1.2);
+    r.lungs = sig(det.volatile * 1.8 + det.particle * 1.6 + det.corrosive * 1.0 + det.oxidizer * 0.6 - 1.1);
+    r.liver = sig(det.reactive * 0.8 + det.burden * 1.5 + det.ring * 0.6 + det.heavy * 0.7 - 1.1);
+    r.kidneys = sig(det.heavy * 1.6 + det.ionic * 0.7 + det.particle * 0.9 + det.radio * 0.8 + det.burden * 0.5 - 1.1);
+    r.gut = sig(det.corrosive * 1.8 + det.ionic * 0.8 + det.reactive * 0.5 - 1.2);
+    r.skin = sig(det.corrosive * 1.8 + det.oxidizer * 0.7 + det.volatile * 0.4 - 1.2);
+    r.muscles = sig(det.ionic * 0.9 + det.neuro * 0.4 + det.burden * 0.4 - 1.5);
+    r.blood = sig(det.oxidizer * 1.2 + det.volatile * 0.6 + det.heavy * 0.8 + det.ring * 0.4 + det.radio * 0.4 - 1.1);
+    r.bones = sig(det.heavy * 1.1 + det.radio * 1.3 + det.bone * 0.5 + det.burden * 0.3 - 1.3);
+    r.eyes = sig(det.corrosive * 1.2 + det.volatile * 0.9 + det.particle * 0.3 - 1.4);
+    r.reproductive = sig(det.radio * 1.2 + det.heavy * 0.9 + det.ring * 0.4 - 1.5);
+
+    var order = [];
+    for(var rk in r) order.push(rk);
+    order.sort(function(a, b){ return r[b] - r[a]; });
+
+    var effects = [];
+    var count = 0;
+    for(var k = 0; k < order.length && count < 7; k++){
+      var reg = order[k], score = r[reg];
+      if(score < 0.38) continue;
+      var sev = score >= 0.7 ? "Strong:" : (score >= 0.52 ? "Moderate:" : "Mild:");
+      effects.push(E(reg, effectText(reg, det, d, sev)));
+      count++;
+    }
+    if(!effects.length) effects.push(E("gut", "Mild: no strong organ target predicted."));
+
+    var tagMap = {
+      volatile:"volatile", corrosive:"corrosive", oxidizer:"oxidising", heavy:"heavy-metal",
+      radio:"radioactive", ionic:"ionic salt", particle:"particulate", ring:"ring-stable",
+      reactive:"reactive", acid:"acidic"
+    };
+    var tagsHtml = "";
+    for(var tk in tagMap){
+      if((det[tk] || 0) > 0.5) tagsHtml += "<span>" + tagMap[tk] + "</span>";
+    }
+    if(!tagsHtml) tagsHtml = "<span>low reactivity</span>";
+
+    var topScore = r[order[0]] || 0;
+    var conf = Math.round(Math.min(0.95, 0.4 + topScore * 0.55) * 100);
+
+    var arr = ARRANGE_EFFECTS[mode];
+    var summary = "Local model inference from " + d.n + " atoms and " + d.bonds + " bonds, arranged as a " + arr.label.toLowerCase() + ".";
+    var note = "Descriptor model: 14 molecular features → 13 detectors → 12 organ scores. Runs entirely in the browser; it is not a language model and makes no network requests. Educational estimate, not medical advice.";
+    var extra = '<div class="conf">Model confidence ' + conf + '%</div><div class="tags">' + tagsHtml + "</div>";
+
+    return { effects: effects, summary: summary, note: note, extra: extra };
+  }
+
   function analyze(){
     if(atoms.length === 0){
       showEffects("Empty molecule", "—", "Add atoms first.", [E("gut","Nothing to analyse.")], "");
@@ -751,59 +970,8 @@
       return;
     }
 
-    var effects = [];
-    var seen = {};
-    function add(r, t){
-      var k = r + "|" + t;
-      if(seen[k]) return;
-      seen[k] = true;
-      effects.push(E(r, t));
-    }
-
-    var parts = [];
-    var heavy = false;
-    var hasC = counts.C, hasH = counts.H, hasO = counts.O, hasN = counts.N, hasS = counts.S;
-
-    for(var z = 1; z <= 118; z++){
-      var sym = SYMBOLS[z - 1];
-      var n = counts[sym];
-      if(!n) continue;
-      parts.push(sym + (n > 1 ? n : ""));
-      if((z >= 78 && z <= 82) || z === 48 || (z >= 92 && z <= 94)) heavy = true;
-      var prof = ELEM[z] || CAT_PROFILE[category(z)] || [];
-      for(var e = 0; e < prof.length; e++){
-        add(prof[e].r, prof[e].t);
-        if(n >= 5){
-          if(prof[e].r === "liver") add("liver","Large amount overloads the liver.");
-          if(prof[e].r === "kidneys") add("kidneys","Large amount burdens the kidneys.");
-        }
-      }
-    }
-
-    if(hasC && hasO && (counts.O >= 2)) add("blood","Carbon oxides can bind haemoglobin.");
-    if(hasO && counts.O >= 5) add("lungs","Strong oxidiser: irritates the airways.");
-    if(hasO && counts.O >= 5) add("skin","Strong oxidiser: burns skin and mucosa.");
-    if(hasN && hasO) add("lungs","Nitrogen oxides irritate the lungs.");
-    if(hasS && hasO) add("lungs","Sulfur oxides constrict the airways.");
-    if(hasH && hasO && counts.H >= 2) add("skin","Reacts with moisture; may be corrosive.");
-    var hasAlkali = false;
-    var hasHalogen = false;
-    for(var z2 = 1; z2 <= 118; z2++){
-      if(!counts[SYMBOLS[z2 - 1]]) continue;
-      if(ALKALI[z2] || ALKALINE[z2]) hasAlkali = true;
-      if(HALOGEN[z2]) hasHalogen = true;
-      if(ALKALI[z2] && hasO) add("skin","Alkali metal plus oxygen reacts violently with moisture.");
-    }
-    if(hasAlkali && hasHalogen) add("gut","Corrosive salt irritates the digestive tract.");
-    if(heavy) add("kidneys","Heavy metal or radioactive burden on the kidneys.");
-    if(heavy) add("brain","Heavy metals can accumulate in the brain.");
-
-    for(var ai = 0; ai < arr.effects.length; ai++) add(arr.effects[ai].r, arr.effects[ai].t);
-
-    var summary = "Locally estimated from " + parts.join(", ") + " arranged as a " + arr.label.toLowerCase() + ".";
-    var note = "No common stable compound with this exact formula is known. The effect is guessed in the browser from element and bonding rules. Arrangement: " + arr.summary;
-
-    showEffects(prettyFormula(plain), "Extrapolated", summary, effects, note);
+    var model = infer(counts, mode);
+    showEffects(prettyFormula(plain), "Extrapolated · local model", model.summary, model.effects, model.note, model.extra);
     view.zoom = 1;
   }
 
